@@ -1,0 +1,19 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi del §15 della scheda.
+# Fatture scadute: residuo sopra zero e oltre la scadenza, la più vecchia per prima.
+tool: demo_credit_get_overdue_documents
+key: customerCode
+missing:
+  error: There is no customer '{customerCode}'. Use the customer code you were given.
+answers:
+  ABC123: {customerCode: ABC123, name: Neri Paolo, type: person, totalOpenAmount: 3500, documents: [{reference: A/2026/103, amount: 3500, paid: 0, openAmount: 3500, daysPastDue: 200}]}
+  ABC124: {customerCode: ABC124, name: Bianchi Luca, type: person, totalOpenAmount: 2250, documents: [{reference: A/2026/101, amount: 1800, paid: 0, openAmount: 1800, daysPastDue: 130}, {reference: A/2026/140, amount: 450, paid: 0, openAmount: 450, daysPastDue: 95}]}
+  ABC125: {customerCode: ABC125, name: Gallo Marco, type: person, totalOpenAmount: 2100, documents: [{reference: A/2026/105, amount: 2100, paid: 0, openAmount: 2100, daysPastDue: 150}]}
+  ABC126: {customerCode: ABC126, name: Marino Sara, type: person, totalOpenAmount: 4400, documents: [{reference: A/2026/109, amount: 5400, paid: 1000, openAmount: 4400, daysPastDue: 180}]}
+  ABC127: {customerCode: ABC127, name: Costa Elena, type: person, totalOpenAmount: 150, documents: [{reference: A/2026/150, amount: 150, paid: 0, openAmount: 150, daysPastDue: 91}]}
+  OMG777: {customerCode: OMG777, name: Verdi Anna, type: person, totalOpenAmount: 720, documents: [{reference: A/2026/102, amount: 920, paid: 200, openAmount: 720, daysPastDue: 110}]}
+  LMN555: {customerCode: LMN555, name: Russo Giulia, type: person, totalOpenAmount: 640, documents: [{reference: A/2026/104, amount: 640, paid: 0, openAmount: 640, daysPastDue: 75}]}
+  DEL111: {customerCode: DEL111, name: Fontana Davide, type: person, totalOpenAmount: 2000, documents: [{reference: A/2026/107, amount: 1200, paid: 0, openAmount: 1200, daysPastDue: 92}, {reference: A/2026/108, amount: 800, paid: 0, openAmount: 800, daysPastDue: 30}]}
+  XYZ999: {customerCode: XYZ999, name: Edilnova Srl, type: company, totalOpenAmount: 12500, documents: [{reference: A/2026/110, amount: 12500, paid: 0, openAmount: 12500, daysPastDue: 100}]}
+  NEW001: {customerCode: NEW001, name: Trasporti Rapidi Spa, type: company, totalOpenAmount: 5300, documents: [{reference: A/2026/111, amount: 8300, paid: 3000, openAmount: 5300, daysPastDue: 140}]}
+  BLK001: {customerCode: BLK001, name: Panificio Sole Snc, type: company, totalOpenAmount: 700, documents: [{reference: A/2026/112, amount: 700, paid: 0, openAmount: 700, daysPastDue: 45}]}
+  STU002: {customerCode: STU002, name: Studio Legale Ferri, type: company, totalOpenAmount: 2200, documents: [{reference: A/2026/113, amount: 2200, paid: 0, openAmount: 2200, daysPastDue: 95}]}

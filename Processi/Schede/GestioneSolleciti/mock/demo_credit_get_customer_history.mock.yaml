@@ -1,0 +1,105 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi del §15 della scheda.
+# Solleciti e promesse dal più recente; il piano di rateizzazione solo se c'è (senza piano la chiave manca).
+tool: demo_credit_get_customer_history
+key: customerCode
+missing:
+  error: There is no customer '{customerCode}'. Use the customer code you were given.
+answers:
+  ABC123:
+    customerCode: ABC123
+    name: Neri Paolo
+    remindersSent: 4
+    remindersWithoutReply: 4
+    reminders: [{customerCode: ABC123, daysAgo: 20, channel: phone, outcome: no_reply}, {customerCode: ABC123, daysAgo: 60, channel: letter, outcome: no_reply}, {customerCode: ABC123, daysAgo: 90, channel: phone, outcome: no_reply}, {customerCode: ABC123, daysAgo: 120, channel: email, outcome: no_reply}]
+    promises: []
+    brokenPromises: 0
+  ABC124:
+    customerCode: ABC124
+    name: Bianchi Luca
+    remindersSent: 3
+    remindersWithoutReply: 2
+    reminders: [{customerCode: ABC124, daysAgo: 30, channel: letter, outcome: no_reply}, {customerCode: ABC124, daysAgo: 70, channel: phone, outcome: promised}, {customerCode: ABC124, daysAgo: 100, channel: email, outcome: no_reply}]
+    promises: [{customerCode: ABC124, madeDaysAgo: 60, dueInDays: -40, amount: 1800, status: broken}]
+    brokenPromises: 1
+  ABC125:
+    customerCode: ABC125
+    name: Gallo Marco
+    remindersSent: 0
+    remindersWithoutReply: 0
+    reminders: []
+    promises: []
+    brokenPromises: 0
+    installmentPlan: {customerCode: ABC125, status: active, installments: 6, paidInstallments: 2}
+  ABC126:
+    customerCode: ABC126
+    name: Marino Sara
+    remindersSent: 5
+    remindersWithoutReply: 3
+    reminders: [{customerCode: ABC126, daysAgo: 5, channel: email, outcome: no_reply}, {customerCode: ABC126, daysAgo: 45, channel: phone, outcome: promised}, {customerCode: ABC126, daysAgo: 80, channel: letter, outcome: no_reply}, {customerCode: ABC126, daysAgo: 110, channel: phone, outcome: promised}, {customerCode: ABC126, daysAgo: 150, channel: email, outcome: no_reply}]
+    promises: [{customerCode: ABC126, madeDaysAgo: 30, dueInDays: 10, amount: 1000, status: open}, {customerCode: ABC126, madeDaysAgo: 90, dueInDays: -70, amount: 4400, status: broken}]
+    brokenPromises: 1
+  ABC127:
+    customerCode: ABC127
+    name: Costa Elena
+    remindersSent: 0
+    remindersWithoutReply: 0
+    reminders: []
+    promises: []
+    brokenPromises: 0
+  OMG777:
+    customerCode: OMG777
+    name: Verdi Anna
+    remindersSent: 1
+    remindersWithoutReply: 0
+    reminders: [{customerCode: OMG777, daysAgo: 25, channel: email, outcome: replied}]
+    promises: [{customerCode: OMG777, madeDaysAgo: 20, dueInDays: 5, amount: 720, status: open}]
+    brokenPromises: 0
+  LMN555:
+    customerCode: LMN555
+    name: Russo Giulia
+    remindersSent: 1
+    remindersWithoutReply: 1
+    reminders: [{customerCode: LMN555, daysAgo: 10, channel: email, outcome: no_reply}]
+    promises: []
+    brokenPromises: 0
+  DEL111:
+    customerCode: DEL111
+    name: Fontana Davide
+    remindersSent: 2
+    remindersWithoutReply: 1
+    reminders: [{customerCode: DEL111, daysAgo: 15, channel: phone, outcome: replied}, {customerCode: DEL111, daysAgo: 40, channel: email, outcome: no_reply}]
+    promises: []
+    brokenPromises: 0
+  XYZ999:
+    customerCode: XYZ999
+    name: Edilnova Srl
+    remindersSent: 2
+    remindersWithoutReply: 1
+    reminders: [{customerCode: XYZ999, daysAgo: 30, channel: phone, outcome: no_reply}, {customerCode: XYZ999, daysAgo: 60, channel: email, outcome: replied}]
+    promises: []
+    brokenPromises: 0
+  NEW001:
+    customerCode: NEW001
+    name: Trasporti Rapidi Spa
+    remindersSent: 0
+    remindersWithoutReply: 0
+    reminders: []
+    promises: []
+    brokenPromises: 0
+    installmentPlan: {customerCode: NEW001, status: defaulted, installments: 4, paidInstallments: 1}
+  BLK001:
+    customerCode: BLK001
+    name: Panificio Sole Snc
+    remindersSent: 0
+    remindersWithoutReply: 0
+    reminders: []
+    promises: []
+    brokenPromises: 0
+  STU002:
+    customerCode: STU002
+    name: Studio Legale Ferri
+    remindersSent: 0
+    remindersWithoutReply: 0
+    reminders: []
+    promises: [{customerCode: STU002, madeDaysAgo: 50, dueInDays: -30, amount: 2200, status: kept}]
+    brokenPromises: 0

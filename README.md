@@ -19,6 +19,7 @@ Il repo git è separato (nessun push sul repo comune). Non aggiungere questa car
 | `.github/prompts/` | `my-*.prompt.md` (solo sessioni Local) | Sì |
 | `.github/hooks/` | `my-*.json` | Sì (Preview) |
 | `.vscode/launch.json`, `tasks.json` | Debug composto personale: MCP Analytics + API + Gradio (F5 su `my: Debug NETA Assistant`) | No (è debug, non Copilot) |
+| `Processi/` | Design degli agenti di processo per operatori di back-office (principi, catalogo dei passi D/I/R/H/E, scheda di processo, ADR): vedi `Processi/README.md` | No |
 | `Templates/` | Modelli da copiare | No |
 | `Sandbox/` | Prove usa e getta | No |
 
@@ -29,7 +30,7 @@ Il repo git è separato (nessun push sul repo comune). Non aggiungere questa car
 - Skill: `name` solo minuscole, numeri e trattini, uguale al nome della cartella, max 64 caratteri.
 - Nomi duplicati tra radici: per le skill vince la radice primaria del workspace; il prefisso `my-` evita il problema.
 - Nessun segreto in questo repo (anche se privato).
-- Le regole di dominio vanno nei repo di progetto, non qui.
+- Le regole di dominio vanno nei repo di progetto, non qui. `Processi/` è l'eccezione: note di design personali in evoluzione, da promuovere nei repo condivisi quando maturano.
 
 ## Aggiungere uno strumento
 

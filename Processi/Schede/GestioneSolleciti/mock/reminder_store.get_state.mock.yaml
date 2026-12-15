@@ -1,0 +1,20 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi del §15 della scheda.
+# Stato del credito su cui si basa una proposta; fingerprint cambia quando cambia un altro campo.
+tool: reminder_store.get_state
+key: customerCode
+missing: null
+computed:
+  fingerprint: digest
+answers:
+  ABC123: {customerCode: ABC123, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 4, overdueAmount: 3500}
+  ABC124: {customerCode: ABC124, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 3, overdueAmount: 2250}
+  ABC125: {customerCode: ABC125, hasActivePlan: true, openPromises: 0, blocked: false, remindersSent: 0, overdueAmount: 2100}
+  ABC126: {customerCode: ABC126, hasActivePlan: false, openPromises: 1, blocked: false, remindersSent: 5, overdueAmount: 4400}
+  ABC127: {customerCode: ABC127, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 0, overdueAmount: 150}
+  OMG777: {customerCode: OMG777, hasActivePlan: false, openPromises: 1, blocked: false, remindersSent: 1, overdueAmount: 720}
+  LMN555: {customerCode: LMN555, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 1, overdueAmount: 640}
+  DEL111: {customerCode: DEL111, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 2, overdueAmount: 2000}
+  XYZ999: {customerCode: XYZ999, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 2, overdueAmount: 12500}
+  NEW001: {customerCode: NEW001, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 0, overdueAmount: 5300}
+  BLK001: {customerCode: BLK001, hasActivePlan: false, openPromises: 0, blocked: true, remindersSent: 0, overdueAmount: 700}
+  STU002: {customerCode: STU002, hasActivePlan: false, openPromises: 0, blocked: false, remindersSent: 0, overdueAmount: 2200}

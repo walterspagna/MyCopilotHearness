@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neta/processi/scheda-capability.schema.json",
+  "title": "Scheda di capability",
+  "description": "Forma dei blocchi strutturati (```yaml scheda:<nome>) di una scheda di capability. Le regole di completezza tra blocchi (esiti, archi, cicli, conferme) le controlla scheda_lint.py.",
+  "type": "object",
+  "required": ["meta", "nodes", "edges"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["capability", "agent", "workflow_id", "workflow_version", "version", "date", "status", "level"],
+      "properties": {
+        "capability": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+        "agent": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+        "workflow_id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "workflow_version": { "type": "integer", "minimum": 1 },
+        "version": { "type": ["string", "number"] },
+        "date": { "type": ["string"] },
+        "status": { "enum": ["bozza", "in revisione", "pronta"] },
+        "level": { "enum": ["L0", "L1", "L2", "L3", "L4", "L5", "L6"] },
+        "source": { "type": "string" },
+        "domain_catalog": { "type": "string", "description": "Percorso relativo del catalogo delle API del dominio (Processi/Cataloghi/<dominio>/catalogo.md)" },
+        "signed_by": { "type": ["string", "null"] },
+        "signed_at": { "type": ["string", "null"] },
+        "signed_version": { "type": ["string", "number", "null"] },
+        "signed_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{16}$" },
+        "platform_defaults": {
+          "type": "object",
+          "properties": {
+            "pending_expiry_minutes": { "type": "integer", "minimum": 1 },
+            "run_max_minutes": { "type": "integer", "minimum": 1 },
+            "run_max_turns": { "type": "integer", "minimum": 1 },
+            "run_max_tokens": { "type": "integer", "minimum": 1 },
+            "turn_timeout_seconds": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "title", "purpose", "outcomes"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[DIRHE][0-9]+$" },
+          "type": { "enum": ["D", "I", "R", "H", "E"] },
+          "title": { "type": "string", "minLength": 3 },
+          "purpose": { "type": "string", "minLength": 3 },
+          "outcomes": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
+          },
+          "kind": { "enum": ["approval", "choice", "text", "data", "wait"] },
+          "approval_tool": { "type": "string" },
+          "tool": { "type": "string" },
+          "variants": { "type": "object" },
+          "shows": { "type": "string" },
+          "notes": { "type": "string" }
+        },
+        "allOf": [
+          { "if": { "required": ["type"], "properties": { "type": { "const": "H" } } }, "then": { "required": ["kind"] } },
+          { "if": { "required": ["type"], "properties": { "type": { "const": "E" } } }, "then": { "required": ["tool"] } },
+          { "if": { "required": ["kind"], "properties": { "kind": { "const": "approval" } } }, "then": { "required": ["approval_tool"] } }
+        ]
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "outcome": { "type": "string" },
+          "final": { "type": "string" },
+          "condition": { "type": "string" },
+          "max_rounds": { "type": "integer", "minimum": 0 },
+          "on_limit": { "type": "string" },
+          "sets": { "type": "object" },
+          "carries": { "type": "string" },
+          "variant": { "type": "string" },
+          "notice": { "type": "array", "items": { "type": "string" } },
+          "counts_as": { "type": "string" }
+        },
+        "allOf": [
+          { "if": { "required": ["to"], "properties": { "to": { "const": "END" } } }, "then": { "required": ["final"] } }
+        ]
+      }
+    },
+    "finals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "wrote", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "wrote": { "enum": ["yes", "no", "maybe"] },
+          "text": { "type": "string", "minLength": 3 },
+          "state": { "enum": ["completed", "cancelled"] },
+          "error_code": { "type": ["string", "null"] },
+          "outcome": { "type": "string" }
+        }
+      }
+    },
+    "descriptor": {
+      "type": "object",
+      "required": ["route", "label", "alias", "scope_destination", "workflow_id", "offer", "purpose", "example_request", "instruction_ids"],
+      "properties": {
+        "route": { "type": "string" },
+        "label": { "type": "string", "minLength": 3 },
+        "alias": { "type": "string", "minLength": 3 },
+        "scope_destination": { "type": "string", "pattern": "^[a-z][a-z_]*$" },
+        "workflow_id": { "type": "string" },
+        "offer": { "type": "string" },
+        "purpose": { "type": "string" },
+        "example_request": { "type": "string" },
+        "instruction_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "schemas": { "type": "object" },
+    "node-details": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "input": { "type": "string" },
+          "output": { "type": "string" },
+          "attempts": { "type": "integer", "minimum": 1 },
+          "verifier": { "type": "array" },
+          "decision": { "type": "array" },
+          "tools": { "type": "array", "items": { "type": "string" } },
+          "limits": { "type": "object" },
+          "output_contract": { "type": "string" },
+          "idempotency": { "type": "string" },
+          "revalidate": { "type": "array" },
+          "rules": { "type": "array", "items": { "type": "string" } },
+          "rule": { "type": "string" }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "required": ["tools"],
+      "properties": {
+        "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } },
+        "operations": { "type": "array", "items": { "$ref": "#/$defs/tool" } }
+      }
+    },
+    "casefile": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["field", "type", "written_by", "source", "read_by", "revalidate"],
+        "properties": {
+          "field": { "type": "string" },
+          "revalidate": { "type": "boolean" }
+        }
+      }
+    },
+    "texts": { "type": "object" },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "kind", "where", "source"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^B[0-9]+$" },
+          "text": { "type": "string" },
+          "kind": { "type": "array", "minItems": 1, "items": { "enum": ["guide", "criterion", "constraint", "write"] } },
+          "where": { "type": "object" },
+          "source": { "type": "string" },
+          "violated_in": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^S[0-9]+[a-z]?$" } }
+        },
+        "allOf": [
+          { "if": { "required": ["kind"], "properties": { "kind": { "contains": { "const": "constraint" } } } }, "then": { "required": ["violated_in"] } }
+        ]
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "covers", "test"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^S[0-9]+[a-z]?$" },
+          "covers": {
+            "type": "object",
+            "properties": {
+              "outcomes": { "type": "array", "items": { "type": "string", "pattern": "^[DIRHE][0-9]+\\.[A-Z][A-Za-z0-9]*$" } },
+              "rules": { "type": "array", "items": { "type": "string" } },
+              "edges": { "type": "array" },
+              "platform": { "type": "array" }
+            }
+          },
+          "test": { "type": "string" },
+          "run": { "type": "array", "minItems": 1, "items": { "type": "object", "minProperties": 1, "maxProperties": 1 } },
+          "executable": { "type": "boolean" },
+          "reason": { "type": "string" }
+        },
+        "oneOf": [
+          { "required": ["run"], "not": { "required": ["executable"] } },
+          { "required": ["executable", "reason"], "properties": { "executable": { "const": false } }, "not": { "required": ["run"] } }
+        ]
+      }
+    },
+    "fixtures": {
+      "type": "object",
+      "properties": {
+        "models": { "type": "object", "additionalProperties": { "type": "string" } },
+        "proposals": { "type": "object", "additionalProperties": { "type": "object" } },
+        "tables": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "test-hooks": {
+      "type": "object",
+      "not": { "required": ["demo_source"] },
+      "properties": {
+        "platform_doubles": { "type": "object" },
+        "platform_agents": { "type": "array", "items": { "type": "string" } },
+        "default_capabilities": { "type": "array", "items": { "type": "string" } },
+        "portal_contract": { "type": "object" }
+      }
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status", "blocks", "question"],
+        "properties": {
+          "status": { "enum": ["aperta", "chiusa"] },
+          "blocks": { "enum": ["generazione", "uso-reale", "nessuno"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "tool": {
+      "type": "object",
+      "required": ["name", "kind", "in", "out"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$" },
+        "kind": { "enum": ["read", "write"] },
+        "destructive": { "type": "boolean" },
+        "in": { "type": "object" },
+        "out": {},
+        "status": { "enum": ["existing", "change", "new", "unknown"] },
+        "api": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$" },
+        "api_card": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$" },
+        "gap": { "type": "string", "minLength": 5 },
+        "open": { "type": "string" },
+        "provided_by": { "const": "capability" },
+        "backed_by": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      },
+      "allOf": [
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "write" } } }, "then": { "required": ["destructive"] } },
+        { "if": { "required": ["provided_by"] }, "then": { "required": ["backed_by"], "not": { "required": ["status"] } }, "else": { "required": ["status"] } },
+        { "if": { "required": ["status"], "properties": { "status": { "const": "existing" } } }, "then": { "required": ["api"] } },
+        { "if": { "required": ["status"], "properties": { "status": { "const": "change" } } }, "then": { "required": ["api", "api_card", "gap"] } },
+        { "if": { "required": ["status"], "properties": { "status": { "const": "new" } } }, "then": { "required": ["api_card", "gap"] } },
+        { "if": { "required": ["status"], "properties": { "status": { "const": "unknown" } } }, "then": { "required": ["open"] } }
+      ]
+    },
+    "mockFile": {
+      "type": "object",
+      "required": ["tool", "key", "answers"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string" },
+        "key": { "type": "string" },
+        "missing": { "type": ["object", "null"] },
+        "computed": { "type": "object", "additionalProperties": { "enum": ["digest"] } },
+        "answers": { "type": "object", "additionalProperties": { "type": ["object", "null"] } },
+        "idempotent_by": { "type": "string" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["when", "answer"],
+            "additionalProperties": false,
+            "properties": {
+              "when": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "properties": {
+                  "missing": { "type": "string" },
+                  "not_in": { "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": { "type": "array" } },
+                  "equals": { "type": "object", "required": ["tool", "field", "value"] },
+                  "differs": { "type": "object", "required": ["input", "tool", "field"] }
+                },
+                "additionalProperties": false
+              },
+              "answer": { "type": "object" }
+            }
+          }
+        },
+        "success": {
+          "type": "object",
+          "required": ["answer"],
+          "additionalProperties": false,
+          "properties": {
+            "answer": { "type": "object" },
+            "effects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["tool"],
+                "additionalProperties": false,
+                "properties": { "tool": { "type": "string" }, "set": { "type": "object" }, "increment": { "type": "object", "additionalProperties": { "type": "number" } } }
+              }
+            }
+          }
+        },
+        "forced": { "type": "object", "additionalProperties": { "anyOf": [{ "type": "object" }, { "const": "timeout" }] } }
+      }
+    },
+    "catalog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "kind", "status", "verified", "system", "in", "out", "identity", "evidence"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$" },
+          "title": { "type": "string", "minLength": 3 },
+          "kind": { "enum": ["read", "write"] },
+          "destructive": { "type": "boolean" },
+          "status": { "enum": ["available", "in-change", "planned"] },
+          "verified": { "type": "boolean" },
+          "endpoint": { "type": "string" },
+          "system": { "type": "string" },
+          "in": { "type": "object" },
+          "out": {},
+          "errors": { "type": "array" },
+          "idempotency": { "type": "string" },
+          "identity": { "type": "string" },
+          "pii": { "type": "string" },
+          "evidence": { "type": "string" },
+          "api_card": { "type": "string" },
+          "used_by": { "type": "array", "items": { "type": "object", "required": ["capability", "tool"] } }
+        },
+        "allOf": [
+          { "if": { "required": ["kind"], "properties": { "kind": { "const": "write" } } }, "then": { "required": ["destructive", "idempotency"] } },
+          { "if": { "required": ["status"], "properties": { "status": { "enum": ["in-change", "planned"] } } }, "then": { "required": ["api_card"] } }
+        ]
+      }
+    },
+    "apiCard": {
+      "type": "object",
+      "required": ["id", "status", "title", "requested_by", "purpose", "kind", "in", "out", "errors", "identity", "acceptance"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$" },
+        "status": { "enum": ["new", "change"] },
+        "title": { "type": "string", "minLength": 3 },
+        "requested_by": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["capability", "tool", "card"] } },
+        "purpose": { "type": "string", "minLength": 10 },
+        "kind": { "enum": ["read", "write"] },
+        "destructive": { "type": "boolean" },
+        "in": { "type": "object" },
+        "out": { "type": "object" },
+        "errors": { "type": "array" },
+        "idempotency": { "type": "string" },
+        "identity": { "type": "string" },
+        "pii": { "type": "string" },
+        "change": { "type": "object", "required": ["of", "what"] },
+        "examples": { "type": "string" },
+        "acceptance": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "open": { "type": "array" }
+      },
+      "allOf": [
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "write" } } }, "then": { "required": ["destructive", "idempotency"] } },
+        { "if": { "required": ["status"], "properties": { "status": { "const": "change" } } }, "then": { "required": ["change"] } }
+      ]
+    }
+  }
+}

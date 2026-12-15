@@ -1,0 +1,22 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi del §15 della scheda.
+# Pagamenti e note di credito applicati a ogni fattura.
+tool: demo_credit_get_reconciliations
+key: documentReference
+missing:
+  error: There is no document '{documentReference}'. Use the references returned by demo_credit_get_overdue_documents.
+answers:
+  A/2026/103: {documentReference: A/2026/103, customerCode: ABC123, amount: 3500, openAmount: 3500, reconciliations: []}
+  A/2026/101: {documentReference: A/2026/101, customerCode: ABC124, amount: 1800, openAmount: 1800, reconciliations: []}
+  A/2026/140: {documentReference: A/2026/140, customerCode: ABC124, amount: 450, openAmount: 450, reconciliations: []}
+  A/2026/105: {documentReference: A/2026/105, customerCode: ABC125, amount: 2100, openAmount: 2100, reconciliations: []}
+  A/2026/109: {documentReference: A/2026/109, customerCode: ABC126, amount: 5400, openAmount: 4400, reconciliations: [{documentReference: A/2026/109, daysAgo: 25, amount: 1000, kind: payment}]}
+  A/2026/106: {documentReference: A/2026/106, customerCode: ABC127, amount: 380, openAmount: 0, reconciliations: [{documentReference: A/2026/106, daysAgo: 100, amount: 380, kind: payment}]}
+  A/2026/150: {documentReference: A/2026/150, customerCode: ABC127, amount: 150, openAmount: 150, reconciliations: []}
+  A/2026/102: {documentReference: A/2026/102, customerCode: OMG777, amount: 920, openAmount: 720, reconciliations: [{documentReference: A/2026/102, daysAgo: 40, amount: 200, kind: payment}]}
+  A/2026/104: {documentReference: A/2026/104, customerCode: LMN555, amount: 640, openAmount: 640, reconciliations: []}
+  A/2026/107: {documentReference: A/2026/107, customerCode: DEL111, amount: 1200, openAmount: 1200, reconciliations: []}
+  A/2026/108: {documentReference: A/2026/108, customerCode: DEL111, amount: 800, openAmount: 800, reconciliations: []}
+  A/2026/110: {documentReference: A/2026/110, customerCode: XYZ999, amount: 12500, openAmount: 12500, reconciliations: []}
+  A/2026/111: {documentReference: A/2026/111, customerCode: NEW001, amount: 8300, openAmount: 5300, reconciliations: [{documentReference: A/2026/111, daysAgo: 60, amount: 3000, kind: payment}]}
+  A/2026/112: {documentReference: A/2026/112, customerCode: BLK001, amount: 700, openAmount: 700, reconciliations: []}
+  A/2026/113: {documentReference: A/2026/113, customerCode: STU002, amount: 2200, openAmount: 2200, reconciliations: []}

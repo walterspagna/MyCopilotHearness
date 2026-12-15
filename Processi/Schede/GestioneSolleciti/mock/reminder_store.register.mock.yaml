@@ -1,0 +1,19 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi del §15 della scheda.
+# Registrazione: idempotenza, controlli della fonte in ordine, effetto sullo stato del cliente.
+tool: reminder_store.register
+key: customerCode
+idempotent_by: idempotencyKey
+answers: {}
+checks:
+- {when: {missing: reminder_store.get_state}, answer: {status: Rejected, reminderId: null, code: customer-not-found}}
+- {when: {not_in: {channel: [email, phone, letter]}}, answer: {status: Rejected, reminderId: null, code: channel-not-accepted}}
+- {when: {equals: {tool: reminder_store.get_state, field: blocked, value: true}}, answer: {status: Rejected, reminderId: null, code: customer-blocked}}
+- {when: {differs: {input: expectedFingerprint, tool: reminder_store.get_state, field: fingerprint}}, answer: {status: Conflict, reminderId: null, code: state-changed}}
+success:
+  answer: {status: Saved, reminderId: 'REM-{seq:5}', code: null}
+  effects:
+  - {tool: reminder_store.get_state, increment: {remindersSent: 1}}
+forced:
+  Conflict: {status: Conflict, reminderId: null, code: state-changed}
+  Rejected: {status: Rejected, reminderId: null, code: customer-blocked}
+  Timeout: timeout
