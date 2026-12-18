@@ -1,0 +1,31 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati inventati, uguali ai dati dimostrativi dei riscontri di CreditAgentRefactor (§15 della scheda).
+# Chiave composta: sezionale, anno e numero, uniti da «/» (maiuscolo). Un riferimento senza voce è un documento senza riscontri (elenco vuoto, mai «non disponibile»).
+tool: reconciliation_source.find
+key: [sectionalCode, documentYear, documentNumber]
+missing: { status: Found, items: [] }
+answers:
+  A/2026/100:
+    status: Found
+    items:
+      - {paymentSection: A, paymentYear: "2026", paymentNumber: "5001", paymentSegment: "01", paymentSeparator: "-", paymentInstallment: "1", paymentInstallmentProgressive: "1", totalAmount: 1000, reconciledAmount: 600, reconciliationDate: "2026-03-15", phase: E, channelCode: BON, channelDescription: Bonifico, accountingTypeCode: INCASSO, accountingTypeDescription: Incasso, reconciliationTypeCode: TOTALE, reconciliationTypeDescription: Totale}
+      - {paymentSection: A, paymentYear: "2026", paymentNumber: "5001", paymentSegment: "01", paymentSeparator: "-", paymentInstallment: "2", paymentInstallmentProgressive: "1", totalAmount: 1000, reconciledAmount: 400, reconciliationDate: "2026-04-02", phase: E, channelCode: BON, channelDescription: Bonifico, accountingTypeCode: INCASSO, accountingTypeDescription: Incasso, reconciliationTypeCode: PARZIALE, reconciliationTypeDescription: Parziale}
+      - {paymentSection: A, paymentYear: "2026", paymentNumber: "5230", paymentSegment: "02", paymentSeparator: "/", paymentInstallment: "1", paymentInstallmentProgressive: "3", totalAmount: 250.5, reconciledAmount: 250.5, reconciliationDate: "2026-04-20", phase: P, channelCode: BPO, channelDescription: Bollettino postale, accountingTypeCode: INCASSO, accountingTypeDescription: Incasso, reconciliationTypeCode: TOTALE, reconciliationTypeDescription: Totale}
+  A/2026/101:
+    status: Found
+    items:
+      - {paymentSection: A, paymentYear: "2026", paymentNumber: "5002", paymentSegment: "01", paymentSeparator: "-", paymentInstallment: "1", paymentInstallmentProgressive: "1", totalAmount: 1800, reconciledAmount: 1800, reconciliationDate: "2026-05-08", phase: E, channelCode: RID, channelDescription: Domiciliazione bancaria, accountingTypeCode: INCASSO, accountingTypeDescription: Incasso, reconciliationTypeCode: TOTALE, reconciliationTypeDescription: Totale}
+  B/2026/200:
+    status: Found
+    items: []
+  ZZ/2026/9999:
+    status: Unavailable
+    items: []
+  ZZ/2026/9998:
+    status: Found
+    items:
+      - {paymentSection: A, paymentYear: "2026", paymentNumber: "5003", paymentSegment: "01", paymentSeparator: "-", paymentInstallment: "1", paymentInstallmentProgressive: "1", totalAmount: 500, reconciledAmount: 500, reconciliationDate: null, phase: E, channelCode: null, channelDescription: null, accountingTypeCode: INCASSO, accountingTypeDescription: Incasso, reconciliationTypeCode: TOTALE, reconciliationTypeDescription: Totale}
+  ZZ/2026/9997:
+    status: Found
+    items: null
+forced:
+  Timeout: timeout

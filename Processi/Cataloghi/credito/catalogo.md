@@ -109,4 +109,22 @@ Le API del prodotto che le capability del dominio credito possono usare come str
   pii: codice soggetto, importi e date; messaggi e domanda della fonte all'operatore, mai al modello né ai log
   evidence: "ADR 0010 e 0012 di CreditAgentRefactor; ICreditPlanSaveApi.SavePlanAsync"
   used_by: [ { capability: "CreditRateizzazioneAgent (CreditAgentRefactor)", tool: SavePlan } ]
+
+- id: credito.payment-check.search
+  title: Riscontri di pagamento di un documento
+  kind: read
+  status: available
+  verified: false
+  endpoint: "POST Credit/PaymentCheck/Search"
+  system: credito on-premises tramite APIM (WebApi.NETAAssistant)
+  # Firma di dominio (dopo l'adattatore): l'API vera riceve SectionalCode, DocumentYear, DocumentNumber nel corpo e risponde con la busta {Message, Data:{_context, item[], _metadata}}.
+  # L'adattatore: il sezionale in maiuscolo; Data.item vuoto = Found con elenco vuoto; ogni errore, risposta senza elenco o con una riga nulla = Unavailable;
+  # la chiave Document si divide su «/» in 7 parti (altrimenti tutte le parti del pagamento restano null); la data si legge solo in ISO 8601, altrimenti null.
+  in: { sectionalCode: string, documentYear: integer, documentNumber: integer }
+  out: { status: "Found|Unavailable", items: "[riscontro] | null" }
+  errors: [ "token, rete, 4xx, Message di tipo Error, risposta senza elenco: Unavailable", "5xx che dura: il framework ripete la chiamata per 20-40 s, il tempo della capability scade prima (workflow-timeout)" ]
+  identity: utente e tenant dal token validato (AI.Framework.Mcp.OnPrem); nessun parametro di identità
+  pii: nessuno (il numero di un documento è un identificativo, non un dato personale); il corpo non porta dati del cliente e l'URL è fisso
+  evidence: "ADR 0009 e 0014 di CreditAgentRefactor; OnPremReconciliationService; specifica SPEC-credit-riscontri-documento (Task 74317, 74318)"
+  used_by: [ { capability: "CreditRiscontriAgent", tool: reconciliation_source.find } ]
 ```

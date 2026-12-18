@@ -10,7 +10,7 @@ Un catalogo per dominio dati: le API del prodotto che le capability possono usar
 
 | Dominio | Catalogo | Voci |
 |---|---|---|
-| Credito | [credito/catalogo.md](credito/catalogo.md) | 4 (rateizzazione, da specifica, non verificate) |
+| Credito | [credito/catalogo.md](credito/catalogo.md) | 5 (rateizzazione e riscontri di un documento, da specifica, non verificate) |
 
 **Chi lo aggiorna.** L'agente di analisi lo legge per capire se uno strumento esiste già e scrive una scheda API per ogni strumento `change` o `new` (modello: [Template/Scheda-API.md](../Template/Scheda-API.md)); chi realizza o verifica un'API aggiorna la voce (`available`, poi `verified: true` dopo il confronto con l'endpoint reale).
 

@@ -68,6 +68,25 @@ Ogni `input` e ogni `output` è uno **schema JSON** (campi, tipi, vincoli, campi
 5. Gli **esiti di piattaforma** (scadenza dell'attesa, limiti del run, annullamento da un run nuovo) restano fuori dal grafo e si citano nel confine piattaforma/capability.
 6. Un **ritorno sullo stesso H** senza limite proprio è ammesso: lo limita il numero massimo di risposte del run.
 
+### 3.2.2 Regole comuni a tutte le capability (decise il 18/12/2026)
+
+Valgono per ogni capability e **non si ripetono nella scheda**: le realizza la piattaforma o l'agente di sviluppo, e la scheda le richiama solo dove serve un dato proprio (quali informazioni si chiedono).
+
+**C1 – Continuazione di una richiesta di informazioni.** L'agente verticale è colloquiale. Quando l'agente chiede all'operatore informazioni che gli servono per andare avanti (un nodo I che dà un esito «mancano dei dati», un H di scelta o di chiarimento, un finale che chiede di completare o correggere), vale sempre:
+- l'operatore può rispondere anche con **una sola** delle informazioni chieste, in poche parole, senza ripetere la richiesta intera;
+- ciò che l'operatore aveva già detto resta valido; il nuovo valore si aggiunge; se l'operatore ripete una parte già detta, **vince la nuova**;
+- se manca ancora qualcosa, l'agente **continua a chiedere solo le parti mancanti**;
+- una richiesta che è chiaramente un'altra cosa non è una continuazione e si legge da sola.
+Per farlo ogni passo che legge un messaggio dell'operatore (il dispatcher interno **e** i nodi I) riceve oltre al messaggio la **cronologia**: almeno l'ultimo messaggio dell'assistente e la richiesta dell'operatore che lo precede. L'ultimo messaggio dell'assistente conta solo se è un testo breve (mai una tabella di risultati).
+
+Nella piattaforma (NetaCreditAgent): `ConversationTail` e `ContinuationRule` (`Services/ConversationTail.cs`: ultimo scambio e testo comune aggiunto alle istruzioni di ogni nodo I) e **`ContinuedReading`** (`Services/ContinuedReading.cs`: l'unione la fa il **codice**). Il descrittore dichiara i testi con cui la capability chiede dati (`InputRequestPrefixes`, `IsInputRequest`): le domande sono testi del codice, quindi riconosciute con certezza. Il nodo I legge una richiesta alla volta; se l'ultimo messaggio dell'assistente è una domanda di dati della capability e la lettura è incompleta, `ContinuedReading.ContinueAsync` legge anche la richiesta precedente (a catena, al massimo 3) e unisce per campo, con la nuova che vince. Il classificatore del primo livello riceve lo scambio, la regola e il **fatto** «l'ultima domanda era una richiesta di dati della destinazione D». Una capability nuova **deve** dichiarare i prefissi nel descrittore, leggere con `ContinuedReading` e costruire il messaggio del nodo I con `ConversationTail.From(history).Render()`.
+
+**Cosa scrive la scheda per C1** (solo ciò che è proprio della capability; il lint R25 e R26 lo controlla):
+- nel blocco `finals`, **ogni stato finale che chiede dati all'operatore** dichiara `asks_input: { node: <nodo I che legge la risposta>, prefixes: [<inizio del testo, uno per lingua>] }`. I prefissi sono l'inizio esatto dei testi della sezione `texts` che la piattaforma riconosce nella cronologia (il codice ne ricava `InputRequestPrefixes`). Una scelta tra documenti o righe (H, o un finale che elenca candidati) non è una richiesta di dati: non lo dichiara;
+- in `node-details`, il nodo I indicato dichiara `slots`: le proprietà del **contratto del modello** (`model_output`, altrimenti `output`) che il codice mette insieme tra la richiesta precedente e la risposta. Un nome semplice, oppure `{ name, empty: [<valori che il modello dà quando non ha capito, da trattare come vuoti>] }` (per esempio `intent` con `unclear`). Nel `decision` si descrive come si unisce (di norma: la lettura più recente prevale proprietà per proprietà) e dove si ferma (di norma tre richieste);
+- una regola di business di tipo `constraint` (nodo I) e almeno uno scenario con `covers.continuation: [<finale>]`, **eseguibile** e con almeno **due turni** dell'operatore: il primo scatena la richiesta di dati, il secondo risponde con una parte sola. Il passo `model` precedente al secondo turno prepara una risposta per la lettura corrente e una per ogni richiesta precedente da rileggere, nell'ordine in cui il codice le chiama (la corrente per prima).
+Il lint **avvisa** quando un esito che dice «mancano dati» (`NeedsInput`, `Ask…`, `Missing…`) porta a un finale senza `asks_input`: il controllo sui nomi è un'euristica e un avviso non blocca. **Per le schede nuove la dichiarazione è obbligatoria**: `meta.input_requests_declared: true` richiede che **ogni** stato finale dichiari `asks_input`, con nodo e prefissi se chiede dati, oppure `asks_input: none` se non ne chiede; la mancanza è un errore di R25 (L3). L'analista decide finale per finale invece di lasciarlo indovinare dal nome dell'esito. Le schede già firmate (Riscontri 0.2, Gestione solleciti 0.9) non hanno il flag: lo adottano alla prossima versione, con una nuova firma. Un H non ha `asks_input`: l'operatore risponde al run in attesa, non con un messaggio nuovo.
+
 ### 3.3 Esempio: da NetaCredit
 
 I valori dei limiti sono quelli di NetaCredit; la numerazione dei nodi è illustrativa (nel codice gli esecutori hanno nomi, non numeri).
@@ -180,7 +199,7 @@ Gli scenari sono i **test di accettazione** della capability: li scrive l'analis
 Tre blocchi:
 - `test-hooks`: i **sostituti della piattaforma** (modelli per id dell'agente, risultati del nodo R, orologio, cronologia della conversazione), `platform_agents` (agenti di modello della piattaforma che uno scenario può preparare), `default_capabilities` e `portal_contract`: ciò che il portale legge dal risultato oltre ai campi standard (per NetaCredit l'allegato con il resoconto dei passi, tipo `pandasResult`), che l'oracolo controlla a ogni risposta senza bisogno di un'attesa nello scenario. Gli strumenti di dominio non hanno punti di controllo propri: li comanda il passo `mock` sugli strumenti finti (§5.2);
 - `fixtures`: valori riusati. `models` sono risposte di modello con parametri `{nome}`; `proposals` sono uscite del nodo R; `tables` sono tabelle della cronologia condivisa;
-- `scenarios`: ogni scenario ha `id`, `title`, `covers`, `test` (riferimento al test scritto a mano) e `run`, oppure `executable: false` con `reason` quando il comportamento è della piattaforma.
+- `scenarios`: ogni scenario ha `id`, `title`, `covers` (`outcomes`, `rules`, e `continuation`: i finali che chiedono dati di cui lo scenario prova la continuazione, §3.2.2), `test` (riferimento al test scritto a mano) e `run`, oppure `executable: false` con `reason` quando il comportamento è della piattaforma.
 
 Passi di `run`, eseguiti in ordine:
 
@@ -194,7 +213,7 @@ Passi di `run`, eseguiti in ordine:
 | `operator` | `{ writes: <testo> }`, `{ clicks: <id> }`, `{ confirms: last \| <nome> }`, più `capture: <nome>` | Un turno dell'operatore: messaggio, clic su un pulsante o un'opzione, conferma di una proposta. `capture` dà un nome alla richiesta in attesa, per confermarla più tardi |
 | `expect` | chiavi sotto | Controlla l'ultima risposta e lo stato osservabile |
 
-Chiavi di `expect`: `state` (`pending`, `completed`, `cancelled`, `expired`, `failed`), `outcome` (uno stato finale), `error_code`, `error_code_present`, `route_kind`, `pending_kind` (`approval`, `choice`, `none`), `version`, `actions`, `options`, `text_contains`, `text_not_contains`, `text_starts_with`, `writes` (`{ strumento: { chiave: n } }`: scritture riuscite dello strumento finto per quella chiave), `model_calls` (`{ agente: n }`), `node_calls`, `node_goal` (`{ call, contains, not_contains }`: l'obiettivo ricevuto dal nodo R), `consumption_empty`, `run_changed`, `request_changed`.
+Chiavi di `expect`: `state` (`pending`, `completed`, `cancelled`, `expired`, `failed`), `outcome` (uno stato finale), `error_code`, `error_code_present`, `route_kind`, `pending_kind` (`approval`, `choice`, `none`), `version`, `actions`, `options`, `text_contains`, `text_not_contains`, `text_starts_with`, `writes` (`{ strumento: { chiave: n } }`: scritture riuscite dello strumento finto per quella chiave), `calls` (`{ strumento: n }`: chiamate dello strumento finto, di lettura o di scrittura, di tutto lo scenario; serve a provare che una ricerca **non** è partita), `model_calls` (`{ agente: n }`), `node_calls`, `node_goal` (`{ call, contains, not_contains }`: l'obiettivo ricevuto dal nodo R), `consumption_empty`, `run_changed`, `request_changed`.
 
 Esempio:
 
@@ -222,14 +241,14 @@ Ogni strumento di dominio (non `provided_by: capability`) ha un file `mock/<nome
 | Campo | Per | Significato |
 |---|---|---|
 | `tool` | tutti | Nome dello strumento, uguale a quello del blocco `tools` |
-| `key` | tutti | Il campo d'ingresso che sceglie la risposta; confronto senza maiuscole e spazi ai lati |
+| `key` | tutti | Il campo d'ingresso che sceglie la risposta, oppure un **elenco** di campi (un documento è sezionale, anno e numero): i valori, senza spazi ai lati, si uniscono con «/» e si confrontano senza maiuscole (`A/2026/100`). Le chiavi di `answers` e dei comandi `mock` sono nella stessa forma |
 | `missing` | lettura | Risposta per una chiave senza voce: `null`, oppure `{ error: "testo con {campo d'ingresso}" }` |
 | `computed` | lettura | Campi ricalcolati a ogni risposta. Oggi un solo calcolo: `digest`, un'impronta stabile degli altri campi della risposta (cambia se uno di essi cambia) |
 | `answers` | tutti | Lettura: la risposta intera per ogni valore della chiave. Scrittura: solo le chiavi con una risposta propria, che prevale su controlli e successo |
 | `idempotent_by` | scrittura | Campo d'ingresso: lo stesso valore riceve la risposta della prima chiamata e non cambia nulla |
 | `checks` | scrittura | Controlli in ordine; il primo che vale dà la risposta. Condizioni: `missing: <strumento>` (la chiave non ha voce in quello strumento), `not_in: { <campo>: [valori] }`, `equals: { tool, field, value }`, `differs: { input, tool, field }` (il campo d'ingresso è diverso dal campo della risposta di un altro strumento per la stessa chiave) |
 | `success` | scrittura | `answer` della scrittura riuscita (`{seq}` è un contatore: `REM-{seq:5}` → `REM-00001`) ed `effects`: modifiche alle risposte di altri strumenti per la stessa chiave (`{ tool, set, increment }`) |
-| `forced` | scrittura | Risposte che uno scenario impone alla chiamata successiva (`fail_next`); il valore `timeout` fa scadere la chiamata, e una chiamata scaduta non viene ricordata per l'idempotenza |
+| `forced` | tutti | Risposte che uno scenario impone alla chiamata successiva (`fail_next`); il valore `timeout` fa scadere la chiamata (un'eccezione di scadenza, come una fonte vera), e per una scrittura una chiamata scaduta non viene ricordata per l'idempotenza |
 
 ```yaml
 # mock/reminder_store.register.mock.yaml
@@ -290,8 +309,10 @@ Lo strumento restituisce **una riga per regola violata**, con la voce della sche
 | R22 | Ogni strumento di dominio ha il suo finto in `mock/` (§5.2): `key` e `idempotent_by` sono campi d'ingresso, i campi delle risposte e degli effetti sono campi d'uscita, le condizioni e gli effetti citano strumenti con un finto; una lettura non ha `checks` né `success`, una scrittura ha `success` |
 | R23 | (L6) Ogni strumento di dominio è `existing`, ha nel catalogo del dominio (`meta.domain_catalog`) una voce `available` e `verified`, dello stesso tipo, con gli stessi campi d'ingresso e d'uscita |
 | R24 | (L6) Nessuna domanda aperta che blocca l'uso reale |
+| R25 | (L3) Ogni stato finale che chiede dati dichiara `asks_input`: il nodo è un I, i prefissi iniziano un testo di `texts`, il nodo dichiara `slots` e sono campi del contratto del modello (§3.2.2, C1). Avviso per un finale raggiunto da un esito `NeedsInput`/`Ask…`/`Missing…` senza `asks_input`; **errore** per ogni finale senza dichiarazione (`asks_input` oppure `none`) se `meta.input_requests_declared` è vero (obbligatorio per le schede nuove) |
+| R26 | (L4) Ogni finale con `asks_input` ha uno scenario `covers.continuation` eseguibile con almeno due turni dell'operatore; `continuation` cita solo finali che chiedono dati |
 
-R10 chiede anche, per ogni stato finale, `state` (`completed` o `cancelled`, il `workflowState` del risultato) ed `error_code`. R16 vale anche per i nomi dei campi: `on`, `off`, `yes`, `no` sono letti da YAML come booleani.
+R10 chiede anche, per ogni stato finale, `state` (`completed`, `cancelled` o `failed`, il `workflowState` del risultato: `failed` per un errore della capability, come la fonte non disponibile) ed `error_code`. R16 vale anche per i nomi dei campi: `on`, `off`, `yes`, `no` sono letti da YAML come booleani.
 Il lint è [Strumenti/scheda_lint.py](Strumenti/scheda_lint.py), con lo [schema JSON](Strumenti/scheda-capability.schema.json) dei blocchi e la tabella regole → livelli nel [README](Strumenti/README.md). R3 nel lint: un ciclo è limitato se passa da un H (ogni giro richiede una risposta dell'operatore, limitata dal run) o da un arco con `max_rounds`.
 
 Blocchi strutturati riconosciuti: `meta`, `nodes`, `edges`, `finals` (stati finali con `wrote: yes | no | maybe`), `schemas`, `node-details`, `tools`, `casefile`, `texts`, `rules`, `descriptor` (R21), `test-hooks`, `fixtures`, `scenarios` (§5.1), `open` (domande con `blocks: generazione | uso-reale | nessuno`). Prima scheda che li usa tutti: [Gestione solleciti](Schede/GestioneSolleciti/GestioneSolleciti.scheda.md).

@@ -1,28 +1,28 @@
 # Scheda di capability – Gestione solleciti (NetaCredit_Agent)
 
-> Livello **L5**: firmata da Walter Spagna il 15/12/2026 (versione 0.8, che adegua la 0.7 al formalismo degli strumenti di dominio: stato dell'API vera, strumenti finti nel pacchetto `mock/`, passo `mock` degli scenari; comportamento invariato; workflow alla versione 3 perché lo stato del cliente porta l'impronta data dalla fonte, §18 riga 6). L6 (uso reale) aspetta la risposta a Q4. Una modifica a un blocco strutturato, a un file di istruzioni o a un file finto rompe la firma ([lint](../../Strumenti/scheda_lint.py)). Ricavata dal codice di `Agents/NetaCreditAgent` (workflow `gestione-solleciti` versione 1) per verificare che dalla sola scheda si possa rigenerare la capability. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
+> Livello **L5**, versione 0.9 **firmata da Walter Spagna il 18/12/2026** (la 0.8 era firmata da Walter Spagna il 15/12/2026; la 0.9 aggiunge la continuazione di una richiesta del codice soggetto, regola C1 del formalismo §3.2.2: `asks_input` sul finale `NeedsInput`, `slots` di I1, regola B12, scenari S29 e S30; il resto è invariato). La 0.8 adeguava la 0.7 al formalismo degli strumenti di dominio: stato dell'API vera, strumenti finti nel pacchetto `mock/`, passo `mock` degli scenari; comportamento invariato; workflow alla versione 3 perché lo stato del cliente porta l'impronta data dalla fonte, §18 riga 6. L6 (uso reale) aspetta la risposta a Q4. Una modifica a un blocco strutturato, a un file di istruzioni o a un file finto rompe la firma ([lint](../../Strumenti/scheda_lint.py)). Ricavata dal codice di `Agents/NetaCreditAgent` (workflow `gestione-solleciti` versione 1) per verificare che dalla sola scheda si possa rigenerare la capability. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
 
 ```yaml scheda:meta
 capability: CreditGestioneSollecitiAgent
 agent: NetaCredit_Agent
 workflow_id: gestione-solleciti
 workflow_version: 3
-version: 0.8
-date: 2026-12-15
+version: 0.9
+date: 2026-12-18
 status: "pronta"
 level: L5
 source: retroattiva, dal codice
 domain_catalog: ../../Cataloghi/credito/catalogo.md
-signed_by: "Walter Spagna"
-signed_at: "2026-12-15"
-signed_version: "0.8"
-signed_hash: "dbe4842e235cf4f7"
 platform_defaults:
   pending_expiry_minutes: 60
   run_max_minutes: 60
   run_max_turns: 20
   run_max_tokens: 150000
   turn_timeout_seconds: 180
+signed_by: "Walter Spagna"
+signed_at: "2026-12-18"
+signed_version: "0.9"
+signed_hash: "1a2db9a7c00eabe5"
 ```
 
 ## 1. Obiettivo (L0, sintesi)
@@ -283,7 +283,7 @@ Legenda: rettangolo D, rettangolo doppio R, esagono H, cilindro E, ovale stato f
 - { id: Registered,       wrote: "yes", state: completed, error_code: null,   text: "Sollecito registrato per il cliente {code} tramite {canale} (riferimento {id})." }
 - { id: NoAction,         wrote: "no", state: completed, error_code: null,    text: "Nessuna azione adesso per il cliente {code}: non ho registrato nulla. + i motivi, uno per riga" }
 - { id: Cancelled,        wrote: "no", state: cancelled, error_code: null,    text: "Operazione annullata: nessun sollecito è stato registrato." }
-- { id: NeedsInput,       wrote: "no", state: completed, error_code: needs-input,    text: "vedi §11 needs_input (3 varianti: tabella assente, colonna assente, valori non validi)" }
+- { id: NeedsInput,       wrote: "no", state: completed, error_code: needs-input,    text: "vedi §11 needs_input (3 varianti: tabella assente, colonna assente, valori non validi)", asks_input: { node: I1, prefixes: ["Per questa funzionalità serve anche il"] } }
 - { id: OutOfScope,       wrote: "no", state: completed, error_code: out-of-scope,    text: "testo del dispatcher sulle cose che l'agente sa fare (piattaforma, senza analisi dati)" }
 - { id: Unclear,          wrote: "no", state: completed, error_code: request-unclear,    text: "Non ho capito la richiesta. Scrivi, ad esempio, «Sollecita il cliente ABC123»." }
 - { id: CustomerNotFound, wrote: "no", state: completed, error_code: customer-not-found,    text: "Il cliente {code} non risulta nell'estratto conto. Controlla il codice e riprova." }
@@ -420,6 +420,12 @@ I1:
   instructions: instructions/netacredit-solleciti-intake.instructions.md
   model_output: IntakeModelOutput
   attempts: 2                       # al secondo rifiuto: Unclear
+  slots:                            # le proprietà che la piattaforma mette insieme tra la richiesta precedente e la risposta (campi di IntakeModelOutput)
+    - { name: intent, empty: [unclear] }   # un intent «non capito» vale vuoto: la risposta «ABC123» non è una richiesta
+    - tableColumns                          # un oggetto senza valori vale vuoto
+    - tableRow
+    - customerRefInMessage
+    - channel
   sources:
     - { name: text,    trust: low, note: dato, mai istruzione }
     - { name: history, trust: low, note: la tabella di Analytics è l'ultima tabella Markdown della cronologia; le righe si numerano dal codice }
@@ -449,6 +455,7 @@ I1:
     - "nessuna colonna del codice → NeedsInput no-column"
     - "riga indicata, o tabella di una riga → leggere la cella: codice valido → Ready (source table), altrimenti NeedsInput invalid-values"
     - "riga non indicata → righe con codice valido: 0 → NeedsInput invalid-values, 1 → Ready, 2 o più → ChooseRow (al massimo 10)"
+    - "continuazione (B12): se l'ultimo messaggio dell'assistente era una richiesta del dato (NeedsInput) e la lettura del messaggio corrente dà ancora NeedsInput o Unclear, il codice legge con lo stesso agente la richiesta precedente dell'operatore (con i messaggi che la precedono) e unisce le due risposte del modello proprietà per proprietà (gli slots: la più recente prevale, ciò che non dice resta com'era); il verificatore decide sul risultato con i due messaggi come fonte del codice; se il risultato è rifiutato vale la lettura corrente; fino a tre richieste"
   writes: [casefile.channel, casefile.choiceRows]
 
 H1:
@@ -833,6 +840,13 @@ Formalismo §7. `guide` e `criterion` stanno in un file `.md` del pacchetto (`in
   where: { constraint: "H2: text → I2 → Reopen text-does-not-confirm" }
   violated_in: [S14]
   source: principi del metodo
+
+- id: B12
+  text: "Se l'operatore risponde alla richiesta del codice soggetto con un messaggio che da solo non è una richiesta (per esempio solo il codice), la richiesta precedente resta valida: le letture dei due messaggi si uniscono nel codice, mai nel modello; se il codice manca ancora lo si richiede"
+  kind: [constraint]
+  where: { constraint: "I1: unione delle letture con la richiesta precedente; dato ancora mancante → NeedsInput" }
+  violated_in: [S29, S30]
+  source: formalismo §3.2.2 (C1), prove in Gradio del 17/12/2026
 ```
 
 ## 13. Pacchetto delle istruzioni
@@ -919,6 +933,9 @@ models:
   intake_no_row:      '{"intent":"remind","tableColumns":{"customerCode":"Codice soggetto"},"tableRow":null,"customerRefInMessage":null,"channel":null}'
   intake_no_column:   '{"intent":"remind","tableColumns":{"customerCode":null},"tableRow":{row},"customerRefInMessage":null,"channel":null}'
   intake_out_of_scope: '{"intent":"out_of_scope","tableColumns":{},"tableRow":null,"customerRefInMessage":null,"channel":null}'
+  intake_empty:       '{"intent":"remind","tableColumns":{},"tableRow":null,"customerRefInMessage":null,"channel":null}'
+  intake_unclear:     '{"intent":"unclear","tableColumns":{},"tableRow":null,"customerRefInMessage":null,"channel":null}'
+  intake_unclear_code: '{"intent":"unclear","tableColumns":{},"tableRow":null,"customerRefInMessage":"{code}","channel":null}'
   not_json:           "boh"
   correction:         '{"intent":"{intent}","channel":{channel}}'
   scope:              '{"destination":"{destination}","confidence":0.9}'
@@ -1406,11 +1423,36 @@ tables:
     - node: { id: R1, results: [{ outcome: Unverified, output: ABC123 }] }
     - operator: { writes: "Sollecita ABC123" }
     - expect: { state: pending, pending_kind: approval, text_contains: ["non ha superato del tutto il controllo di qualità"] }
+
+- id: S29
+  title: Continuazione, «Vorrei fare un sollecito» e poi solo il codice
+  covers: { outcomes: [I1.NeedsInput, I1.Ready], rules: [B12], continuation: [NeedsInput] }
+  test: SollecitoIntakeTests (unione proprietà per proprietà)
+  run:
+    - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_empty }] }
+    - operator: { writes: "Vorrei fare un sollecito" }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, pending_kind: none, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 } }
+    - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_unclear_code, code: ABC123 }, { fixture: intake_empty }] }
+    - node: { id: R1, results: [{ outcome: Verified, output: ABC123 }] }
+    - operator: { writes: "ABC123" }
+    - expect: { state: pending, pending_kind: approval, text_contains: ["cliente ABC123"], model_calls: { netacredit-solleciti-intake: 3 }, node_calls: { R1: 1 } }
+
+- id: S30
+  title: Continuazione, la risposta non dà ancora il codice e lo si richiede
+  covers: { outcomes: [I1.NeedsInput], rules: [B12], continuation: [NeedsInput] }
+  test: SollecitoIntakeTests (dato ancora mancante)
+  run:
+    - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_empty }] }
+    - operator: { writes: "Vorrei fare un sollecito" }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 } }
+    - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_unclear }, { fixture: intake_empty }] }
+    - operator: { writes: "va bene" }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, text_contains: ["serve anche il codice soggetto"], model_calls: { netacredit-solleciti-intake: 3 }, node_calls: { R1: 0 } }
 ```
 
 ## 17. Copertura
 
-Ogni esito di ogni nodo ha almeno uno scenario (regola R12) e ogni regola di business è provata da almeno uno scenario (R15). Controllo del lint del 14/12/2026 (versione 0.6): 41 scenari, tutti gli esiti e le 11 regole coperti, nessun esito senza arco; 39 scenari eseguibili dall'oracolo (R19), 2 non eseguibili (S22, S22b: comportamento del motore dei workflow, non raggiungibile dai tool MCP); ogni regola di tipo vincolo ha uno scenario che la viola (R20, campo `violated_in`). Ogni scenario ha anche un test nel codice scritto a mano (614 test verdi). Esportazione per l'oracolo: `scheda_lint.py <scheda> --export-scenarios <file.json>`.
+Ogni esito di ogni nodo ha almeno uno scenario (regola R12) e ogni regola di business è provata da almeno uno scenario (R15). Con la versione 0.9 la regola B12 (continuazione di una richiesta del codice soggetto) è provata da S29 e S30. Controllo del lint del 14/12/2026 (versione 0.6): 41 scenari, tutti gli esiti e le 11 regole coperti, nessun esito senza arco; 39 scenari eseguibili dall'oracolo (R19), 2 non eseguibili (S22, S22b: comportamento del motore dei workflow, non raggiungibile dai tool MCP); ogni regola di tipo vincolo ha uno scenario che la viola (R20, campo `violated_in`). Ogni scenario ha anche un test nel codice scritto a mano (614 test verdi). Esportazione per l'oracolo: `scheda_lint.py <scheda> --export-scenarios <file.json>`.
 
 ## 18. Buchi emersi scrivendo gli scenari
 
@@ -1422,3 +1464,4 @@ Ogni esito di ogni nodo ha almeno uno scenario (regola R12) e ogni regola di bus
 | 4 | ~~La controprova dell'oracolo (14/12/2026) ha trovato tre vincoli mai violati da uno scenario: B1 (S04 aveva già la proposta giusta), B9 (nessun codice inventato dal modello) e B10 (S10 controllava le correzioni solo alla fine)~~ | Versione 0.6: S04b, S07b, attesa intermedia in S10, campo `violated_in` sui vincoli e regola R20 del lint |
 | 5 | ~~La prima generazione dell'agente di sviluppo (15/12/2026, [rapporto](../../Generazioni/2026-12-15-GestioneSolleciti/Rapporto.md)) ha trovato 18 buchi della scheda e 4 della piattaforma~~ | Versione 0.7: descrittore (§2.1), cosa fa la capability oltre al grafo e confine corretto (§2), `TurnMessage` della capability, `invalid-json`, prompt e dati d'innesco di I1, stato e codice di ogni stato finale, testi e codici degli esiti del motore, formato dei testi e delle opzioni di H1, ordine dei controlli di H2 e correzioni esaurite, rilancio di R1 dopo Riprova e dopo una validazione, limiti di R1 dalla configurazione, `fact_source` e confronto delle cifre, maiuscole del codice, valori dei fatti, fonte dimostrativa della piattaforma, contratto con il portale per l'allegato dei passi (controllato dall'oracolo). Restano: S22 e S22b non eseguibili (provati dai test unitari), Q4 aperta (uso reale), limiti del motore registrati dalla capability (piattaforma) |
 | 6 | ~~Il formalismo degli strumenti di dominio (15/12/2026) chiede per ogni strumento lo stato dell'API vera e un finto nel pacchetto~~ | Versione 0.8: `status: unknown` con Q4 per i cinque strumenti di dominio, `provided_by: capability` per `credit_register_reminder` e `fact_source.get_figures`, file `mock/` ricavati dai dati dimostrativi, passo `mock` e attesa `writes` negli scenari al posto del punto di controllo `demo_source`. Il codice (piattaforma con lo strumento finto generico, oracolo) va adeguato prima della prossima generazione |
+| 7 | L'operatore risponde a una richiesta del codice soggetto con il solo codice (prove in Gradio, 17/12/2026) | Versione 0.9: regola comune C1 (formalismo §3.2.2): sks_input su NeedsInput, slots di I1, regola B12, scenari S29 e S30 (lint R25 e R26). Il codice è già allineato (SollecitoIntakeService); va rifirmata |

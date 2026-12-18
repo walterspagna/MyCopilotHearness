@@ -24,6 +24,7 @@
         "signed_at": { "type": ["string", "null"] },
         "signed_version": { "type": ["string", "number", "null"] },
         "signed_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{16}$" },
+        "input_requests_declared": { "type": "boolean", "description": "Se vero, ogni stato finale dichiara asks_input (un oggetto, oppure none): R25 diventa un errore e non un avviso. Obbligatorio per le schede nuove" },
         "platform_defaults": {
           "type": "object",
           "properties": {
@@ -99,9 +100,24 @@
           "id": { "type": "string" },
           "wrote": { "enum": ["yes", "no", "maybe"] },
           "text": { "type": "string", "minLength": 3 },
-          "state": { "enum": ["completed", "cancelled"] },
+          "state": { "enum": ["completed", "cancelled", "failed"] },
           "error_code": { "type": ["string", "null"] },
-          "outcome": { "type": "string" }
+          "outcome": { "type": "string" },
+          "asks_input": {
+            "description": "Il finale chiede dati all'operatore (oggetto) oppure dichiara di non chiederne (none)",
+            "oneOf": [
+              { "const": "none" },
+              {
+                "type": "object",
+                "required": ["node", "prefixes"],
+                "additionalProperties": false,
+                "properties": {
+                  "node": { "type": "string" },
+                  "prefixes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 8 } }
+                }
+              }
+            ]
+          }
         }
       }
     },
@@ -137,7 +153,17 @@
           "idempotency": { "type": "string" },
           "revalidate": { "type": "array" },
           "rules": { "type": "array", "items": { "type": "string" } },
-          "rule": { "type": "string" }
+          "rule": { "type": "string" },
+          "slots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "required": ["name"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "empty": { "type": "array", "items": { "type": "string" } } } }
+              ]
+            }
+          }
         }
       }
     },
@@ -192,7 +218,8 @@
               "outcomes": { "type": "array", "items": { "type": "string", "pattern": "^[DIRHE][0-9]+\\.[A-Z][A-Za-z0-9]*$" } },
               "rules": { "type": "array", "items": { "type": "string" } },
               "edges": { "type": "array" },
-              "platform": { "type": "array" }
+              "platform": { "type": "array" },
+              "continuation": { "type": "array", "items": { "type": "string" } }
             }
           },
           "test": { "type": "string" },
@@ -269,7 +296,7 @@
       "additionalProperties": false,
       "properties": {
         "tool": { "type": "string" },
-        "key": { "type": "string" },
+        "key": { "oneOf": [{ "type": "string" }, { "type": "array", "minItems": 1, "items": { "type": "string" } }] },
         "missing": { "type": ["object", "null"] },
         "computed": { "type": "object", "additionalProperties": { "enum": ["digest"] } },
         "answers": { "type": "object", "additionalProperties": { "type": ["object", "null"] } },

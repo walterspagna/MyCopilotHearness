@@ -35,8 +35,8 @@ SCHEMA_PATH = Path(__file__).with_name("scheda-capability.schema.json")
 # Rules required by each level: a level is reached when its rules and those of the lower levels pass.
 LEVEL_RULES = {
     "L2": ["SCHEMA", "R1", "R2", "R3", "R4", "R10", "R14", "R16", "R17"],
-    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22"],
-    "L4": ["R12", "R15", "R19", "R20"],
+    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22", "R25"],
+    "L4": ["R12", "R15", "R19", "R20", "R26"],
     "L5": ["R13", "R18"],
     "L6": ["R23", "R24"],
 }
@@ -66,6 +66,8 @@ RULE_TITLES = {
     "R22": "Ogni strumento di dominio ha il suo finto, coerente con la firma",
     "R23": "Ogni strumento è un'API esistente del catalogo, verificata, con la stessa firma",
     "R24": "Nessuna domanda aperta che blocca l'uso reale",
+    "R25": "Ogni finale che chiede dati dichiara il nodo I che li legge, i prefissi del suo testo e i campi (slots)",
+    "R26": "Ogni finale che chiede dati ha uno scenario di continuazione eseguibile",
 }
 
 # Rules of the domain catalog (catalogo.md) and of the API cards (<id>.api.md).
@@ -317,8 +319,11 @@ def lint(path: Path) -> tuple[Report, dict]:
     for fid in finals:
         if fid not in used_finals:
             report.add("R10", f"finals/{fid}", "stato finale che nessun arco raggiunge", warning=True)
-        if finals[fid].get("state") not in ("completed", "cancelled"):
-            report.add("R10", f"finals/{fid}", "manca lo stato del run (state: completed | cancelled) che il risultato del tool riporta")
+        if finals[fid].get("state") not in ("completed", "cancelled", "failed"):
+            report.add("R10", f"finals/{fid}", "manca lo stato del run (state: completed | cancelled | failed) che il risultato del tool riporta")
+
+    # R25 – the finals that ask the operator for data (rule C1: continuation of a request)
+    check_input_requests(report, doc, nodes, edges, finals, details)
 
     # R21 – descriptor: what the platform knows of the capability
     descriptor = doc.get("descriptor")
@@ -378,6 +383,9 @@ def lint(path: Path) -> tuple[Report, dict]:
 
     # R22 – every domain tool has its mock, consistent with the signature
     check_mocks(report, path, doc)
+
+    # R26 – every request for data has a scenario in which the operator answers it
+    check_continuation_scenarios(report, finals, scenarios)
 
     # R12 – scenarios
     needed = {f"{nid}.{o}" for nid, n in nodes.items() for o in as_list(n.get("outcomes")) if isinstance(o, str)}
@@ -569,7 +577,7 @@ STEP_KEYS = {
     "expect": {
         "state", "outcome", "error_code", "error_code_present", "route_kind", "pending_kind", "version", "actions", "options",
         "text_contains", "text_not_contains", "text_starts_with", "writes", "model_calls", "node_calls", "node_goal",
-        "consumption_empty", "run_changed", "request_changed",
+        "consumption_empty", "run_changed", "request_changed", "calls",
     },
 }
 EXPECT_STATES = {"pending", "completed", "cancelled", "expired", "failed"}
@@ -620,6 +628,71 @@ def named_texts(value, found: dict | None = None) -> dict:
 
 
 CONSTRAINT_CODE = re.compile(r"→\s*(?:[A-Za-z]+\s+)*?([a-z][a-z0-9]*(?:-[a-z0-9]+)+|[A-Z][A-Za-z0-9]+)\s*$")
+
+# Outcome names that say «data are missing»: a final they lead to should declare asks_input.
+ASKING_OUTCOME = re.compile(r"^(NeedsInput|Ask[A-Z]\w*|Missing\w*)$")
+
+
+def slot_names(detail: dict) -> list[str]:
+    """The fields an I node puts together (node-details.<id>.slots): a name or { name, empty }."""
+    return [str(s.get("name") if isinstance(s, dict) else s) for s in as_list(detail.get("slots"))]
+
+
+def check_input_requests(report: "Report", doc: dict, nodes: dict, edges: list, finals: dict, details: dict) -> None:
+    """R25: a final that asks the operator for data names the I node that reads the answer, the beginning of its text (the platform recognizes the question with it) and the slots."""
+    texts = all_strings(doc.get("texts"))
+    schemas = doc.get("schemas") or {}
+    for fid, final in finals.items():
+        asks = final.get("asks_input")
+        where = f"finals/{fid}"
+        if asks is None:
+            if (doc.get("meta") or {}).get("input_requests_declared") is True:
+                report.add("R25", where, "il finale non dichiara se chiede dati all'operatore: asks_input con nodo e prefissi, oppure asks_input: none (meta.input_requests_declared)")
+            continue
+        if asks == "none":
+            continue
+        node = nodes.get(asks.get("node"))
+        if node is None or node.get("type") != "I":
+            report.add("R25", where, f"asks_input.node: {asks.get('node')} non è un nodo I")
+            continue
+        for prefix in as_list(asks.get("prefixes")):
+            if not any(t.strip().startswith(str(prefix)) for t in texts):
+                report.add("R25", where, f"il prefisso «{prefix}» non inizia nessun testo della sezione texts")
+        slots = slot_names(details.get(asks["node"]) or {})
+        if not slots:
+            report.add("R25", where, f"il nodo {asks['node']} non dichiara slots: i campi che la piattaforma mette insieme tra la richiesta precedente e la risposta")
+            continue
+        detail = details.get(asks["node"]) or {}
+        known = field_names(detail.get("model_output") or detail.get("output"), schemas)
+        for slot in slots:
+            if known is not None and slot not in known:
+                report.add("R25", where, f"slot {slot} non è un campo del contratto del modello del nodo {asks['node']} (model_output, altrimenti output)")
+
+    # A final reached by an outcome that says «data are missing» and that does not declare it is probably an omission.
+    for edge in edges:
+        final = edge.get("final")
+        if edge.get("to") == "END" and final in finals and "asks_input" not in finals[final] and ASKING_OUTCOME.match(str(edge.get("outcome", ""))):
+            report.add("R25", f"finals/{final}", f"raggiunto dall'esito {edge.get('outcome')}: se chiede dati all'operatore dichiara asks_input (continuazione di una richiesta)", warning=True)
+
+
+def check_continuation_scenarios(report: "Report", finals: dict, scenarios: list) -> None:
+    """R26: for every final that asks for data a scenario shows the operator answering with only a part (covers.continuation), in at least two turns."""
+    asking = {fid for fid, f in finals.items() if isinstance(f.get("asks_input"), dict)}
+    covered: dict[str, list] = {}
+    for s in scenarios:
+        for fid in as_list((s.get("covers") or {}).get("continuation")):
+            covered.setdefault(fid, []).append(s)
+            if fid not in asking:
+                report.add("R26", f"scenarios/{s.get('id')}", f"continuation: {fid} non è un finale che chiede dati (asks_input)")
+    for fid in sorted(asking):
+        proving = covered.get(fid, [])
+        if not proving:
+            report.add("R26", f"finals/{fid}", "nessuno scenario prova la continuazione (covers.continuation)")
+            continue
+        for s in proving:
+            turns = sum(1 for step in as_list(s.get("run")) if isinstance(step, dict) and "operator" in step)
+            if s.get("executable") is False or turns < 2:
+                report.add("R26", f"scenarios/{s.get('id')}", "uno scenario di continuazione è eseguibile e ha almeno due turni dell'operatore")
 
 
 def check_violated_constraints(report: "Report", doc: dict, scenarios: list) -> None:
@@ -737,6 +810,11 @@ def check_executable_scenarios(report: "Report", doc: dict, nodes: dict, scenari
                 for nid in (body.get("node_calls") or {}):
                     if nid not in reasoning_nodes:
                         report.add("R19", at, f"node_calls: {nid} non è un nodo R")
+                for tool, count in (body.get("calls") or {}).items():
+                    if tool not in mocks:
+                        report.add("R19", at, f"calls: {tool} non ha uno strumento finto")
+                    elif not isinstance(count, int) or count < 0:
+                        report.add("R19", at, f"calls: {tool} vuole un numero da 0 in su")
                 for tool, counts in (body.get("writes") or {}).items():
                     if "success" not in mocks.get(tool, {}):
                         report.add("R19", at, f"writes: {tool} non è uno strumento finto di scrittura")
@@ -808,8 +886,13 @@ def check_mocks(report: "Report", path: Path, doc: dict) -> None:
         outputs = out_of(name)
         if mock.get("tool") != name:
             report.add("R22", where, f"tool: {mock.get('tool')} diverso dal nome del file")
-        if mock.get("key") not in inputs:
-            report.add("R22", where, f"key: {mock.get('key')} non è un campo d'ingresso")
+        keys = mock.get("key") if isinstance(mock.get("key"), list) else [mock.get("key")]
+        for key_field in keys:
+            if key_field not in inputs:
+                report.add("R22", where, f"key: {key_field} non è un campo d'ingresso")
+        for answer_key in ((mock.get("answers") or {}) if len(keys) > 1 else {}):
+            if len(str(answer_key).split("/")) != len(keys):
+                report.add("R22", where, f"answers/{answer_key}: la chiave ha {len(str(answer_key).split('/'))} parti, i campi della chiave sono {len(keys)} (separate da «/»)")
         write = tool.get("kind") == "write"
         if write:
             if "success" not in mock:
@@ -819,7 +902,7 @@ def check_mocks(report: "Report", path: Path, doc: dict) -> None:
             if mock.get("missing") is not None:
                 report.add("R22", where, "una scrittura non ha missing: una chiave senza risposta propria passa ai controlli")
         else:
-            for key in ("checks", "success", "forced", "idempotent_by"):
+            for key in ("checks", "success", "idempotent_by"):
                 if key in mock:
                     report.add("R22", where, f"una lettura non ha {key}")
         missing = mock.get("missing")
@@ -992,6 +1075,159 @@ def export_scenarios(path: Path) -> dict:
     }
 
 
+def cell(value) -> str:
+    """A text for a cell of a Markdown table."""
+    return str(value).replace("|", "\\|").replace("\n", " ").strip()
+
+
+def summarize_mock_value(value) -> str:
+    """A short description of one answer of a mock: scalars as written, lists and mappings by size."""
+    if isinstance(value, dict):
+        parts = []
+        for key, item in value.items():
+            if isinstance(item, list):
+                parts.append(f"{key}: {len(item)} element{'o' if len(item) == 1 else 'i'}")
+            elif isinstance(item, dict):
+                parts.append(f"{key}: {{{', '.join(f'{k}={v}' for k, v in item.items())}}}")
+            else:
+                parts.append(f"{key}: {'assente' if item is None else item}")
+        return "; ".join(parts)
+    return str(value)
+
+
+def describe_expect(body: dict) -> list[str]:
+    """What an operator can check by hand in an `expect` step; the internal counters (calls of models and nodes, versions) are left out."""
+    parts = []
+    if "state" in body:
+        parts.append(f"stato `{body['state']}`")
+    if body.get("outcome"):
+        parts.append(f"esito `{body['outcome']}`")
+    if body.get("error_code"):
+        parts.append(f"codice d'errore `{body['error_code']}`")
+    if body.get("pending_kind") and body["pending_kind"] != "none":
+        parts.append(f"in attesa di `{body['pending_kind']}`")
+    if body.get("actions"):
+        parts.append("azioni disponibili: " + ", ".join(f"`{a}`" for a in as_list(body["actions"])))
+    if body.get("options"):
+        parts.append("opzioni: " + ", ".join(f"`{a}`" for a in as_list(body["options"])))
+    if body.get("text_starts_with"):
+        parts.append(f"il testo inizia con «{body['text_starts_with']}»")
+    for text in as_list(body.get("text_contains")):
+        parts.append(f"il testo contiene «{text}»")
+    for text in as_list(body.get("text_not_contains")):
+        parts.append(f"il testo NON contiene «{text}»")
+    for tool, per_key in (body.get("writes") or {}).items():
+        for key, count in (per_key or {}).items():
+            parts.append(f"scritture `{tool}` su {key}: {count}")
+    return parts
+
+
+def describe_scenario(scenario: dict, models: dict | None = None) -> tuple[list[str], list[str], list[str], str]:
+    """The steps of the operator, what to expect, what the test makes the models say, and how the scenario can be tried by hand."""
+    models = models or {}
+    steps: list[str] = []
+    expects: list[str] = []
+    scripted: list[str] = []
+    needs: set[str] = set()
+    for step in as_list(scenario.get("run")):
+        (kind, body), = step.items()
+        body = body or {}
+        if kind == "model":
+            for reply in as_list(body.get("replies")):
+                shown = render_reply(reply, models) if isinstance(reply, str) or reply.get("fixture") in models else json.dumps(reply, ensure_ascii=False)
+                scripted.append(f"`{body.get('agent')}`: {cell(shown)[:140]}")
+                if not shown.lstrip().startswith(("{", "[")):
+                    needs.add("RISPOSTA NON VALIDA DEL MODELLO")
+        elif kind == "node":
+            for result in as_list(body.get("results")):
+                scripted.append(f"nodo {body.get('id')}: {result.get('outcome')}" + (f" ({result['output']})" if result.get("output") else ""))
+        elif kind == "operator":
+            if "writes" in body:
+                steps.append(f"scrive «{body['writes']}»")
+            if body.get("confirms"):
+                steps.append("clic su **Conferma**")
+            if "clicks" in body:
+                steps.append(f"clic su `{body['clicks']}`")
+        elif kind == "expect":
+            parts = describe_expect(body)
+            if parts:
+                expects.append("; ".join(parts))
+        elif kind == "setup":
+            if "history_table" in body:
+                needs.add("una tabella di Analytics nella cronologia")
+            if "capabilities" in body:
+                needs.add("capability abilitate: " + ", ".join(as_list(body["capabilities"])))
+        elif kind in ("mock", "clock"):
+            needs.add("COMANDA IL FINTO O L'OROLOGIO")
+    if scenario.get("executable") is False:
+        how = "solo modello vero o test automatici: " + cell(scenario.get("reason", "")).strip()
+    elif "COMANDA IL FINTO O L'OROLOGIO" in needs:
+        how = "non a mano: il test impone un errore, un cambio dei dati o il passare del tempo al finto"
+    elif "RISPOSTA NON VALIDA DEL MODELLO" in needs:
+        how = "non a mano: il test fa rispondere il modello con un testo che non è JSON (guasto simulato)"
+    else:
+        how = "a mano" + ("; l'esito vale se il modello vero legge come il modello del test" if scripted else "")
+        if needs:
+            how += "; serve " + "; ".join(sorted(needs))
+    return steps, expects, scripted, how
+
+
+def export_manual_guide(path: Path) -> str:
+    """The guide for the manual try of one capability (Markdown): data of the mocks, outcomes and scenarios, all taken from the card."""
+    doc = load_blocks(path)
+    meta = doc.get("meta") or {}
+    descriptor = doc.get("descriptor") or {}
+    text = path.read_text(encoding="utf-8")
+    out = [
+        f"# Prova manuale – {descriptor.get('label', meta.get('capability'))}",
+        "",
+        f"> Generato da `scheda_lint.py --export-manual-guide` dalla scheda `{path.name}` (capability `{meta.get('capability')}`, versione {meta.get('version')}, impronta {meta.get('signed_hash') or 'non firmata'}). **Non si modifica a mano**: si corregge la scheda e si rigenera. Le parti comuni a tutte le capability (limiti dell'ambiente, instradamento, dove guardare) sono in `Docs/NetaCreditAgent-ProvaManuale.md`.",
+        "",
+        "## Come si sceglie",
+        f"- Scelta esplicita: «{descriptor.get('label')}: …» (alias `{descriptor.get('alias')}`).",
+        f"- Frase libera, per esempio: «{descriptor.get('example_request', '')}» (destinazione del classificatore `{descriptor.get('scope_destination')}`).",
+        "",
+        "## Dati finti",
+        "Gli strumenti di dominio rispondono con questi dati (sorgente: cartella `mock/` della scheda). Una chiave che non è in elenco riceve la risposta «mancante» dello strumento.",
+        "",
+    ]
+    for name, mock in sorted(load_mocks(path).items()):
+        if not isinstance(mock, dict):
+            continue
+        key = mock.get("key")
+        out += [f"### `{name}`", f"Chiave: `{', '.join(key) if isinstance(key, list) else key}`." if key else "Senza chiave.", ""]
+        out += ["| Chiave | Risposta |", "|---|---|"]
+        for answer_key, value in (mock.get("answers") or {}).items():
+            out.append(f"| `{answer_key}` | {cell(summarize_mock_value(value))} |")
+        if "missing" in mock:
+            out.append(f"| (chiave assente) | {cell(summarize_mock_value(mock['missing']))} |")
+        out.append("")
+    match = re.search(r"^##\s+\d+\.\s+Dati dimostrativi\s*\n(.*?)(?=^##\s)", text, re.S | re.M)
+    if match:
+        out += ["## Dati dimostrativi (dalla scheda)", match.group(1).strip(), ""]
+    finals = as_list(doc.get("finals"))
+    if finals:
+        out += ["## Esiti possibili", "", "| Esito | Scrive? | Stato | Codice d'errore | Testo |", "|---|---|---|---|---|"]
+        for final in finals:
+            out.append(f"| `{final.get('id')}` | {cell(final.get('wrote'))} | {cell(final.get('state'))} | {cell(final.get('error_code') or '')} | {cell(final.get('text'))} |")
+        out.append("")
+    out += [
+        "## Scenari",
+        "Dagli scenari della scheda: ciò che l'operatore scrive o clicca, ciò che il test fa dire al modello e al nodo di ragionamento (per sapere come deve leggere il modello vero perché l'esito valga) e ciò che deve vedere. Con un modello vero il testo può differire in ciò che il modello propone (motivi, canale): contano esito, codice d'errore, stato e i valori ricalcolati dal codice.",
+        "",
+        "| Scenario | Cosa si prova | L'operatore | Il test fa rispondere | Atteso | Come provarlo |",
+        "|---|---|---|---|---|---|",
+    ]
+    models = (doc.get("fixtures") or {}).get("models") or {}
+    for scenario in as_list(doc.get("scenarios")):
+        steps, expects, scripted, how = describe_scenario(scenario, models)
+        out.append(
+            f"| {scenario.get('id')} | {cell(scenario.get('title'))} | {cell(' → '.join(steps)) or '—'} | {cell('; '.join(scripted)) or '—'} | {cell(' → '.join(f'({i}) {e}' for i, e in enumerate(expects, 1))) or '—'} | {how} |"
+        )
+    out.append("")
+    return "\n".join(out)
+
+
 def instruction_refs(value) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -1073,9 +1309,21 @@ def main() -> int:
     parser.add_argument("--sign", metavar="NOME", help="firma la scheda (stato pronta, firmatario, data, versione, impronta); solo se non ha violazioni")
     parser.add_argument("--export-scenarios", metavar="FILE", type=Path, help="scrive in JSON gli scenari eseguibili con le fixture risolte (per l'oracolo)")
     parser.add_argument("--export-mocks", metavar="CARTELLA", type=Path, help="scrive in JSON gli strumenti finti del pacchetto, un file <strumento>.mock.json per strumento (per la capability)")
+    parser.add_argument("--export-manual-guide", metavar="FILE", type=Path, help="scrive in Markdown la guida alla prova manuale della capability (dati finti, esiti e scenari dalla scheda)")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+
+    if args.export_manual_guide:
+        try:
+            guide = export_manual_guide(args.file)
+        except (OSError, ValueError, KeyError) as error:
+            print(f"ESPORTAZIONE NON ESEGUITA: {error}", file=sys.stderr)
+            return 1
+        args.export_manual_guide.parent.mkdir(parents=True, exist_ok=True)
+        args.export_manual_guide.write_text(guide, encoding="utf-8", newline="\n")
+        print(f"Guida alla prova manuale scritta in {args.export_manual_guide}.")
+        return 0
 
     if args.export_mocks:
         mocks = {name: mock for name, mock in load_mocks(args.file).items() if isinstance(mock, dict)}
