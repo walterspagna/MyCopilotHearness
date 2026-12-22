@@ -4,10 +4,11 @@ Le API del prodotto che le capability del dominio credito possono usare come str
 
 `verified: true` solo dopo il confronto della firma con l'endpoint reale: fino ad allora la voce viene da una specifica, e il lint non porta a L6 una scheda che la usa (R23).
 
-## Stato al 15/12/2026
+## Stato al 21/12/2026
 
 - Le quattro API della rateizzazione hanno la firma degli endpoint reali (specifiche del 01-02/12/2026, ADR 0012 di `Agents/CreditAgentRefactor`), ma in CreditAgentRefactor sono ancora realizzate con dati dimostrativi (`InstallmentPlanDemoApi`): per questo `verified: false`.
-- Le operazioni di CreditAgentRefactor su soggetti, documenti, riscontri, solleciti eseguiti, promesse e piani (OP0009–OP0017) leggono dati dimostrativi senza una firma di endpoint reale: non sono nel catalogo. Si aggiungono quando il prodotto ne dà la specifica (domanda Q4 della [scheda di Gestione solleciti](../../Schede/GestioneSolleciti/GestioneSolleciti.scheda.md)).
+- I riscontri di un documento (OP0009) e le ricerche sui soggetti (solleciti eseguiti, promesse di pagamento, piani di rientro: OP0010, OP0014, OP0015) hanno la firma degli endpoint reali, già realizzati in CreditAgentRefactor con `AI.Framework.Mcp.OnPrem` (ADR 0014 e 0015), ma non sono ancora confrontati con l'endpoint reale: `verified: false`. Le promesse e i piani sono due voci della stessa API, che ha un flag per categoria.
+- Le altre operazioni di CreditAgentRefactor (documenti, condizioni, strumenti di lettura di Gestione solleciti) leggono dati dimostrativi senza una firma di endpoint reale: non sono nel catalogo. Si aggiungono quando il prodotto ne dà la specifica (domanda Q4 della [scheda di Gestione solleciti](../../Schede/GestioneSolleciti/GestioneSolleciti.scheda.md)).
 
 ```yaml catalogo:apis
 - id: credito.installment-plan.search-payments
@@ -127,4 +128,58 @@ Le API del prodotto che le capability del dominio credito possono usare come str
   pii: nessuno (il numero di un documento è un identificativo, non un dato personale); il corpo non porta dati del cliente e l'URL è fisso
   evidence: "ADR 0009 e 0014 di CreditAgentRefactor; OnPremReconciliationService; specifica SPEC-credit-riscontri-documento (Task 74317, 74318)"
   used_by: [ { capability: "CreditRiscontriAgent", tool: reconciliation_source.find } ]
+
+- id: credito.reminded-subjects.search
+  title: Soggetti con almeno un sollecito eseguito, storico compreso (fino a 10 codici in una chiamata)
+  kind: read
+  status: available
+  verified: false
+  endpoint: "POST Credit/FindRemindedSubjects/Search"
+  system: credito on-premises tramite APIM (WebApi.NETAAssistant)
+  # Firma di dominio (dopo l'adattatore): l'API vera riceve i codici distinti nel corpo e risponde con la busta {Message, Data:{item[]}}, un elemento per codice e nello stesso ordine
+  # ({Subject: "codice" oppure "codice - nominativo", IsReminded, Note}). L'adattatore associa gli elementi ai codici per posizione e controlla che ognuno cominci con il suo codice;
+  # IsReminded falso con una nota = codice che la fonte non conosce (exists falso); nominativo assente = descrizione uguale al codice; 404 («Nessun dato trovato», CRD_0054) = NothingFound,
+  # non un errore; ogni altro errore, risposta senza elenco, con un numero di elementi diverso dai codici o con un flag mancante = Unavailable.
+  in: { subjectCodes: "[string], da 1 a 10 codici distinti, nell'ordine della prima occorrenza" }
+  out: { status: "Found|Unavailable|NothingFound", items: "[ { subjectCode: string, exists: boolean, reminded: boolean, description: string|null, note: string|null } ] | null" }
+  errors: [ "token, rete, 400, 401, 403, 409, 5xx, risposta vuota o senza lista: Unavailable", "più di 10 codici distinti: la fonte rifiuta e non dà risultati parziali (il limite della capability è 10)", "409 e 5xx che durano: il framework ripete la chiamata per 20-40 s, il tempo della capability scade prima (workflow-timeout)" ]
+  identity: utente e tenant dal token validato (AI.Framework.Mcp.OnPrem); nessun parametro di identità
+  pii: i codici dei soggetti viaggiano solo nel corpo e non finiscono nei log; il nominativo e la nota tornano all'operatore, mai al modello
+  evidence: "ADR 0015 di CreditAgentRefactor; OnPremSubjectReminderService; specifica OP0010 (Task 76828)"
+  used_by: [ { capability: "CreditSoggettiAgent", tool: subject_reminders.find } ]
+
+- id: credito.promises-plans.search-promises
+  title: Presenza di promesse di pagamento per un elenco di soggetti (fino a 10 codici, un solo flag per chiamata)
+  kind: read
+  status: available
+  verified: false
+  endpoint: "POST Credit/FindPromisesInstallmentsplans/Search"
+  system: credito on-premises tramite APIM (WebApi.NETAAssistant)
+  # Firma di dominio (dopo l'adattatore): il corpo porta i codici distinti e SearchPromises vero (SearchInstallmentPlans falso); la risposta ha un elemento per codice e nello stesso ordine
+  # ({Subject, HasPromise, Note}). HasPromise null = soggetto che la fonte non conosce (exists falso, con la nota della fonte). Una promessa scaduta conta comunque (includesExpired vero):
+  # per un soggetto che esiste la nota può dirlo. 404 = nessun soggetto conosciuto: NothingFound. L'adattatore controlla posizione e prefisso del codice come per i solleciti.
+  in: { subjectCodes: "[string], da 1 a 10 codici distinti, nell'ordine della prima occorrenza" }
+  out: { status: "Found|Unavailable|NothingFound", includesExpired: boolean, items: "[ { subjectCode: string, exists: boolean, hasRecord: boolean, note: string|null } ] | null" }
+  errors: [ "token, rete, 400, 401, 403, 409, 5xx, risposta vuota o senza lista, numero di elementi diverso dai codici: Unavailable", "409 e 5xx che durano: il framework ripete la chiamata, il tempo della capability scade prima (workflow-timeout)" ]
+  identity: utente e tenant dal token validato (AI.Framework.Mcp.OnPrem); nessun parametro di identità
+  pii: i codici dei soggetti viaggiano solo nel corpo e non finiscono nei log; le note tornano all'operatore, mai al modello
+  evidence: "ADR 0015 di CreditAgentRefactor; OnPremSubjectPaymentPromiseService, OnPremSubjectPlanSearch; specifica OP0014 (Task 76828)"
+  used_by: [ { capability: "CreditSoggettiAgent", tool: subject_payment_promises.find } ]
+
+- id: credito.promises-plans.search-plans
+  title: Presenza di piani di rientro attivi (stato DEF) per un elenco di soggetti (fino a 10 codici, un solo flag per chiamata)
+  kind: read
+  status: available
+  verified: false
+  endpoint: "POST Credit/FindPromisesInstallmentsplans/Search"
+  system: credito on-premises tramite APIM (WebApi.NETAAssistant)
+  # Stessa API delle promesse con SearchInstallmentPlans vero (SearchPromises falso): HasActiveInstallmentPlan null = soggetto sconosciuto. Un piano è attivo se ha stato DEF.
+  # Per un soggetto che esiste la nota non si legge. Il flag includesExpired non si applica ai piani (falso).
+  in: { subjectCodes: "[string], da 1 a 10 codici distinti, nell'ordine della prima occorrenza" }
+  out: { status: "Found|Unavailable|NothingFound", items: "[ { subjectCode: string, exists: boolean, hasRecord: boolean, note: string|null } ] | null" }
+  errors: [ "come credito.promises-plans.search-promises" ]
+  identity: utente e tenant dal token validato (AI.Framework.Mcp.OnPrem); nessun parametro di identità
+  pii: come credito.promises-plans.search-promises
+  evidence: "ADR 0015 di CreditAgentRefactor; OnPremSubjectRepaymentPlanService, OnPremSubjectPlanSearch; specifica OP0015 (Task 76828)"
+  used_by: [ { capability: "CreditSoggettiAgent", tool: subject_repayment_plans.find } ]
 ```

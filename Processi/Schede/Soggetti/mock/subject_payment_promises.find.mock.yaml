@@ -1,0 +1,27 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2, lettura per elenco). Promesse di pagamento: dati inventati, uguali ai dati dimostrativi dei soggetti di CreditAgentRefactor (§15 della scheda).
+# Come la fonte vera, una promessa scaduta conta comunque (includesExpired vero): ABC123 ne ha una scaduta e la fonte lo dice nella nota. Un codice senza voce è un soggetto che esiste senza promesse.
+tool: subject_payment_promises.find
+key: subjectCodes
+each:
+  into: items
+  item_key: subjectCode
+  missing: { exists: true, hasRecord: false, note: null }
+common: { status: Found, includesExpired: true }
+whole:
+  ZZ-DOWN: { status: Unavailable, includesExpired: false, items: null }
+  ZZ-404: { status: NothingFound, includesExpired: false, items: null }
+omit: [ZZ-BAD]
+answers:
+  ABC123: { exists: true, hasRecord: true, note: "Almeno una promessa e scaduta." }
+  ABC125: { exists: true, hasRecord: true, note: null }
+  LMN555: { exists: true, hasRecord: true, note: null }
+  OMG777: { exists: true, hasRecord: true, note: null }
+  ABC124: { exists: true, hasRecord: false, note: null }
+  XYZ999: { exists: true, hasRecord: false, note: null }
+  DEL111: { exists: true, hasRecord: false, note: null }
+  NEW001: { exists: true, hasRecord: false, note: null }
+  NOPE001: { exists: false, hasRecord: false, note: "Soggetto non trovato." }
+  ZZ-PDRDOWN: { exists: true, hasRecord: false, note: null }
+  ZZ-MIX: { exists: true, hasRecord: false, note: null }
+forced:
+  Timeout: timeout

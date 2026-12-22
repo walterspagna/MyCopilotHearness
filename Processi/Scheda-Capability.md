@@ -1,4 +1,4 @@
-# Scheda di capability – formalismo
+﻿# Scheda di capability – formalismo
 
 Specifica della scheda che **NAI_Analysis_Agent** produce e **NAI_Development_Agent** consuma (vedi [Harness-Due-Agenti](Harness-Due-Agenti.md)). Bozza 1 (11/12/2026), ricavata da ciò che serve per scrivere NetaCredit. Il [template di processo](Template/Scheda-Processo.md) resta lo strumento per l'intervista con un operatore; questa scheda ne è l'evoluzione **leggibile da un programma**.
 
@@ -24,7 +24,8 @@ Un solo file perché analisi e sviluppo lavorino sulla stessa versione; i blocch
 | `casefile` | Fascicolo del caso: fatti, tipo, scritto da, fonte, letto da, da rivalidare | L3 |
 | `tools` | Strumenti di dominio con firma, natura (lettura / scrittura distruttiva), stato dell'API vera (`status`) e riferimento al catalogo o alla scheda API (§5, §10) | L3 |
 | `mock/` | Uno strumento finto per ogni strumento di dominio: risposte per chiave, controlli ed effetti delle scritture (§5.2). File del pacchetto, coperti dalla firma | L3 |
-| `texts` | Testi composti dal codice per l'operatore, per ogni stato finale | L3 |
+| `texts` | Testi composti dal codice per l'operatore, per ogni stato finale, in italiano e in inglese (§3.2.2, C2) | L3 |
+| `steps` | I passi che la chat mostra: codice, tipo e nomi it/en di ogni nodo, note degli esiti, passi di attesa (§3.2.2, C3) | L3 |
 | `rules` | Registro delle regole di business: testo, tipo (guida, criterio, vincolo, scrittura), nodo, file `.md`, fonte, scenario (§7); controlli deterministici, soglie, permessi, dati personali | L4 |
 | `scenarios` | Scenari per il collaudo e per i test, con dati inventati | L4 |
 | `limits` | Token, tempi, giri, scadenze dell'attesa | L3 |
@@ -85,7 +86,29 @@ Nella piattaforma (NetaCreditAgent): `ConversationTail` e `ContinuationRule` (`S
 - nel blocco `finals`, **ogni stato finale che chiede dati all'operatore** dichiara `asks_input: { node: <nodo I che legge la risposta>, prefixes: [<inizio del testo, uno per lingua>] }`. I prefissi sono l'inizio esatto dei testi della sezione `texts` che la piattaforma riconosce nella cronologia (il codice ne ricava `InputRequestPrefixes`). Una scelta tra documenti o righe (H, o un finale che elenca candidati) non è una richiesta di dati: non lo dichiara;
 - in `node-details`, il nodo I indicato dichiara `slots`: le proprietà del **contratto del modello** (`model_output`, altrimenti `output`) che il codice mette insieme tra la richiesta precedente e la risposta. Un nome semplice, oppure `{ name, empty: [<valori che il modello dà quando non ha capito, da trattare come vuoti>] }` (per esempio `intent` con `unclear`). Nel `decision` si descrive come si unisce (di norma: la lettura più recente prevale proprietà per proprietà) e dove si ferma (di norma tre richieste);
 - una regola di business di tipo `constraint` (nodo I) e almeno uno scenario con `covers.continuation: [<finale>]`, **eseguibile** e con almeno **due turni** dell'operatore: il primo scatena la richiesta di dati, il secondo risponde con una parte sola. Il passo `model` precedente al secondo turno prepara una risposta per la lettura corrente e una per ogni richiesta precedente da rileggere, nell'ordine in cui il codice le chiama (la corrente per prima).
-Il lint **avvisa** quando un esito che dice «mancano dati» (`NeedsInput`, `Ask…`, `Missing…`) porta a un finale senza `asks_input`: il controllo sui nomi è un'euristica e un avviso non blocca. **Per le schede nuove la dichiarazione è obbligatoria**: `meta.input_requests_declared: true` richiede che **ogni** stato finale dichiari `asks_input`, con nodo e prefissi se chiede dati, oppure `asks_input: none` se non ne chiede; la mancanza è un errore di R25 (L3). L'analista decide finale per finale invece di lasciarlo indovinare dal nome dell'esito. Le schede già firmate (Riscontri 0.2, Gestione solleciti 0.9) non hanno il flag: lo adottano alla prossima versione, con una nuova firma. Un H non ha `asks_input`: l'operatore risponde al run in attesa, non con un messaggio nuovo.
+Il lint **avvisa** quando un esito che dice «mancano dati» (`NeedsInput`, `Ask…`, `Missing…`) porta a un finale senza `asks_input`: il controllo sui nomi è un'euristica e un avviso non blocca. **Per le schede nuove la dichiarazione è obbligatoria**: `meta.input_requests_declared: true` richiede che **ogni** stato finale dichiari `asks_input`, con nodo e prefissi se chiede dati, oppure `asks_input: none` se non ne chiede; la mancanza è un errore di R25 (L3). L'analista decide finale per finale invece di lasciarlo indovinare dal nome dell'esito. Le schede nate prima del flag lo hanno adottato alla versione che porta anche C2 e C3 (Riscontri 0.3, Gestione solleciti 1.0). Un H non ha `asks_input`: l'operatore risponde al run in attesa, non con un messaggio nuovo.
+
+**C2 – Cultura dell'utente.** Ogni testo che arriva al front-end (risposte fisse e domande, `message` dei risultati, errori, etichette di scelte e approvazioni, nomi e note dei passi) esce da una **chiave** del file di localizzazione del server (`Localization/01_<COMPONENTE>_MCP.it-IT.json` e `.en-US.json`, sempre entrambe con le stesse chiavi), nella cultura dell'utente che il portale inoltra nell'header `Netaos-User-Culture`. Mai una frase letterale nel codice, mai una lingua scelta a mano o dedotta dal testo. Restano fuori i prompt e le istruzioni dei modelli, e le descrizioni dei tool verso il modello (in inglese). Nella piattaforma: `NetaCreditTexts` (cultura della richiesta, `Of`, `Template`), `UseJsonLocalization` e il middleware di `Program.cs`; è lo stesso meccanismo del CreditAgent (`CreditTexts`).
+Cosa scrive la scheda: il blocco `texts` ha **un ramo per cultura** (`it:` e `en:`; `finals` e `format` a livello radice) e i prefissi di `asks_input` sono dichiarati per entrambe le lingue; i descrittori che l'operatore digita (`Label`, `Alias`) restano in italiano. L'agente di sviluppo mette ogni testo nel file di localizzazione con una chiave `<capability>.*` e un test legge entrambe le culture.
+
+**C3 – Passi della chat (step trace).** Ogni risposta mostra i passi che l'hanno prodotta: nel risultato del tool c'è `workflowSteps`, che il portale rivalida e mette in `steps` dell'evento `complete`. Il meccanismo è quello del CreditAgent (`AI.Framework.Agents.Workflows.Tracing`: `WorkflowStepCatalog`, `AddWorkflowStepRecorder`, `.Observe()` sui grafi); la piattaforma lo ha già cablato (`NetaCreditWorkflowSteps`) e il modulo della capability dichiara il suo catalogo con `AddSteps`. Nei passi solo conteggi, categorie e parole fisse: **mai** nomi, codici o testi del cliente, né il piano e gli strumenti del nodo R. Non c'è più l'allegato di testo `StepsResults`.
+Cosa scrive la scheda (lint R27):
+- il blocco `scheda:steps` con `waiting` (i nomi it/en dei passi di attesa della piattaforma: `approval` per un H di approvazione, `operator-input` per gli altri; `{}` se non c'è nessun H) e `nodes.<id>`, una voce per **ogni** nodo: `{ code, kind, name: { it, en }, notes, detail }` oppure `none` se il nodo non ha un executor suo. `code` è unico, in minuscole e trattini; `kind` è `agent`, `tool`, `check` o `workflow`; `notes` ha una nota it/en per esito (il passo mostra l'esito del nodo; un esito senza nota è un avviso); `detail` (facoltativo) è il rigo di dettaglio con parametri `{n}`;
+- in `test-hooks.portal_contract.workflow_steps` il contratto per il portale (`applies_to`, `waiting_when_pending`), che l'oracolo controlla a ogni risposta: array non vuoto, codici validi, nome presente, stato della lista chiusa, ultimo passo `pending` quando il run aspetta, nessun allegato `pandasResult`;
+- negli scenari che lo richiedono l'attesa `steps: { codes: [..] }`, la sequenza dei codici che la risposta mostra, tutti dichiarati nel blocco `steps`.
+
+**C4 – Seguito di una risposta.** L'agente verticale è colloquiale anche dopo una risposta. Una richiesta breve che **non dice da sola cosa fare**, scritta subito dopo una risposta della capability («E XYZ999?», «E solo le promesse?», «E del 2025?»), riprende dalla richiesta precedente ciò che manca; ciò che dice ora prevale, parte per parte:
+- l'azione, la categoria o i codici che la richiesta nuova non dice restano quelli della richiesta prima; un valore nuovo sostituisce quello prima;
+- una richiesta **già completa** è una richiesta nuova e non si unisce a niente; una richiesta chiaramente diversa non è un seguito;
+- senza una risposta della capability subito prima non si eredita nulla.
+È la stessa unione di C1, estesa alle risposte: la fa il **codice**, mai il modello (`ContinuedReading`, con `CapabilityDescriptor.ContinuesFrom` che riconosce sia le domande di dati sia le risposte seguibili). Il dispatcher riceve il **fatto** «l'ultimo messaggio era una risposta della destinazione D» e, nel dubbio, manda la richiesta breve a D (modo `follow_up_continuation`). Costa una chiamata di modello per ogni richiesta precedente riletta, solo se la lettura del seguito è incompleta.
+Cosa scrive la scheda (lint R28 e R29):
+- nel blocco `finals`, **ogni risposta conclusa senza errore e che non chiede dati** dichiara `follow_up: { node: <nodo I che legge il seguito>, prefixes: [<inizio del testo, uno per lingua e per variante>] }` oppure `follow_up: none`; con `meta.follow_ups_declared: true` (obbligatorio per le schede nuove) la mancanza è un errore di R28;
+- la piattaforma riconosce la risposta nella cronologia dal **testo salvato**: il finale è quindi anche tra i `descriptor.history_text` (una risposta il cui testo è neutro nella cronologia non si può riconoscere), e i prefissi iniziano un testo della sezione `texts` (l'intestazione di una tabella si scrive come testo a sé);
+- il nodo I dichiara gli `slots` (come per C1) e uno scenario con `covers.follow_up: [<finale>]`, **eseguibile**, con almeno **due turni** dell'operatore: il primo dà la risposta, il secondo è il seguito. Il passo `model` precedente al secondo turno prepara la lettura corrente e poi quella della richiesta precedente, nell'ordine in cui il codice le chiama.
+Un finale che chiede dati (`asks_input`) si continua già con C1 e non dichiara `follow_up`.
+
+**Testo della risposta nella cronologia (`descriptor.history_text`).** Di norma NetaCredit salva nella cronologia il testo di una risposta di workflow **in forma neutra** («[… conclusa.]»), per sicurezza: i codici, i nominativi e le cifre di una risposta non diventano contesto dei modelli. Solo le domande di dati (`asks_input`) si salvano com'è scritto. Una capability che ha bisogno di rileggere la propria risposta al turno dopo (il seguito «e per questi soggetti?», i codici di un elenco già mostrato) dichiara nel descrittore i finali da salvare: `history_text: [<finale>, ..]`. Sono solo risposte concluse senza errore (mai un errore, mai una domanda di dati: già salvata). **È una deroga ai dati personali**: il testo salvato arriva ai modelli e agli altri server nei turni dopo, quindi la scheda la motiva e la elenca nelle domande aperte (per Soggetti, Q2 e Q5) e il progetto la dichiara nella sua documentazione. Lint R21 controlla che i finali esistano, siano `completed` e senza codice d'errore. **Cosa si salva:** di norma il testo com'è mostrato; la scheda può restringerlo (`format.history`), per esempio senza le note che le fonti danno sui soggetti (linea prudente della rateizzazione: messaggi e note della fonte non entrano nella cronologia). La capability compone allora due testi, quello mostrato e quello della cronologia (`NetaCreditToolResult.HistoryText`, mai sul filo).
 
 ### 3.3 Esempio: da NetaCredit
 
@@ -197,15 +220,15 @@ Nessun fatto del fascicolo senza `source`; i dati personali che non devono arriv
 Gli scenari sono i **test di accettazione** della capability: li scrive l'analisi, li firma l'analista e li esegue l'**oracolo**, che parla con la capability solo dall'esterno (tool MCP, come il portale). Lo stesso scenario vale per il codice scritto a mano e per quello generato. I test unitari con la copertura restano dello sviluppo ([Harness-Due-Agenti](Harness-Due-Agenti.md) §5.1).
 
 Tre blocchi:
-- `test-hooks`: i **sostituti della piattaforma** (modelli per id dell'agente, risultati del nodo R, orologio, cronologia della conversazione), `platform_agents` (agenti di modello della piattaforma che uno scenario può preparare), `default_capabilities` e `portal_contract`: ciò che il portale legge dal risultato oltre ai campi standard (per NetaCredit l'allegato con il resoconto dei passi, tipo `pandasResult`), che l'oracolo controlla a ogni risposta senza bisogno di un'attesa nello scenario. Gli strumenti di dominio non hanno punti di controllo propri: li comanda il passo `mock` sugli strumenti finti (§5.2);
+- `test-hooks`: i **sostituti della piattaforma** (modelli per id dell'agente, risultati del nodo R, orologio, cronologia della conversazione), `platform_agents` (agenti di modello della piattaforma che uno scenario può preparare), `default_capabilities` e `portal_contract`: ciò che il portale legge dal risultato oltre ai campi standard (per NetaCredit `workflowSteps`, i passi della chat, regola C3), che l'oracolo controlla a ogni risposta senza bisogno di un'attesa nello scenario. Gli strumenti di dominio non hanno punti di controllo propri: li comanda il passo `mock` sugli strumenti finti (§5.2);
 - `fixtures`: valori riusati. `models` sono risposte di modello con parametri `{nome}`; `proposals` sono uscite del nodo R; `tables` sono tabelle della cronologia condivisa;
-- `scenarios`: ogni scenario ha `id`, `title`, `covers` (`outcomes`, `rules`, e `continuation`: i finali che chiedono dati di cui lo scenario prova la continuazione, §3.2.2), `test` (riferimento al test scritto a mano) e `run`, oppure `executable: false` con `reason` quando il comportamento è della piattaforma.
+- `scenarios`: ogni scenario ha `id`, `title`, `covers` (`outcomes`, `rules`, `continuation`: i finali che chiedono dati di cui lo scenario prova la continuazione, e `follow_up`: i finali di cui prova il seguito, §3.2.2), `test` (riferimento al test scritto a mano) e `run`, oppure `executable: false` con `reason` quando il comportamento è della piattaforma.
 
 Passi di `run`, eseguiti in ordine:
 
 | Passo | Forma | Cosa fa |
 |---|---|---|
-| `setup` | `{ capabilities: [..], history_table: <tabella> }` | Capability abilitate (se assente, `default_capabilities`) e tabella nella cronologia condivisa |
+| `setup` | `{ capabilities: [..], history_table: <tabella>, culture: <cultura> }` | Capability abilitate (se assente, `default_capabilities`), tabella nella cronologia condivisa e cultura dell'utente (`it-IT` se assente, `en-US`): l'oracolo la manda nell'header `Netaos-User-Culture`, come il portale (regola C2) |
 | `model` | `{ agent: <id>, replies: [testo \| { fixture: <nome>, <param>: <valore> }] }` | Accoda le risposte del modello di quell'agente (un agente di un nodo I o di `platform_agents`) |
 | `node` | `{ id: <nodo R>, results: [{ outcome: Verified\|Unverified\|LimitReached\|NoOutput, output: <proposta> }] }` | Accoda i risultati del nodo R, senza modello |
 | `mock` | `{ fail_next: { tool, answer } }`, `{ change: { tool, key, set, increment } }`, `{ vanish_after_calls: { tool, key, calls } }` | Comanda uno strumento finto (§5.2) |
@@ -213,7 +236,7 @@ Passi di `run`, eseguiti in ordine:
 | `operator` | `{ writes: <testo> }`, `{ clicks: <id> }`, `{ confirms: last \| <nome> }`, più `capture: <nome>` | Un turno dell'operatore: messaggio, clic su un pulsante o un'opzione, conferma di una proposta. `capture` dà un nome alla richiesta in attesa, per confermarla più tardi |
 | `expect` | chiavi sotto | Controlla l'ultima risposta e lo stato osservabile |
 
-Chiavi di `expect`: `state` (`pending`, `completed`, `cancelled`, `expired`, `failed`), `outcome` (uno stato finale), `error_code`, `error_code_present`, `route_kind`, `pending_kind` (`approval`, `choice`, `none`), `version`, `actions`, `options`, `text_contains`, `text_not_contains`, `text_starts_with`, `writes` (`{ strumento: { chiave: n } }`: scritture riuscite dello strumento finto per quella chiave), `calls` (`{ strumento: n }`: chiamate dello strumento finto, di lettura o di scrittura, di tutto lo scenario; serve a provare che una ricerca **non** è partita), `model_calls` (`{ agente: n }`), `node_calls`, `node_goal` (`{ call, contains, not_contains }`: l'obiettivo ricevuto dal nodo R), `consumption_empty`, `run_changed`, `request_changed`.
+Chiavi di `expect`: `state` (`pending`, `completed`, `cancelled`, `expired`, `failed`), `outcome` (uno stato finale), `error_code`, `error_code_present`, `route_kind`, `pending_kind` (`approval`, `choice`, `none`), `version`, `actions`, `options`, `text_contains`, `text_not_contains`, `text_starts_with`, `writes` (`{ strumento: { chiave: n } }`: scritture riuscite dello strumento finto per quella chiave), `calls` (`{ strumento: n }`: chiamate dello strumento finto, di lettura o di scrittura, di tutto lo scenario; serve a provare che una ricerca **non** è partita), `model_calls` (`{ agente: n }`), `node_calls`, `node_goal` (`{ call, contains, not_contains }`: l'obiettivo ricevuto dal nodo R), `model_input` (`{ agent, call, contains, not_contains }`: il testo dei messaggi che il modello di quell'agente ha ricevuto alla chiamata `call`, contata da 1 su tutto lo scenario; serve a provare cosa la cronologia porta al modello, per esempio che un testo non salvato non arriva), `consumption_empty`, `run_changed`, `request_changed`, `steps` (`{ codes: [..] }`: i codici dei passi della risposta, nell'ordine, dichiarati nel blocco `steps` della scheda).
 
 Esempio:
 
@@ -248,6 +271,7 @@ Ogni strumento di dominio (non `provided_by: capability`) ha un file `mock/<nome
 | `idempotent_by` | scrittura | Campo d'ingresso: lo stesso valore riceve la risposta della prima chiamata e non cambia nulla |
 | `checks` | scrittura | Controlli in ordine; il primo che vale dà la risposta. Condizioni: `missing: <strumento>` (la chiave non ha voce in quello strumento), `not_in: { <campo>: [valori] }`, `equals: { tool, field, value }`, `differs: { input, tool, field }` (il campo d'ingresso è diverso dal campo della risposta di un altro strumento per la stessa chiave) |
 | `success` | scrittura | `answer` della scrittura riuscita (`{seq}` è un contatore: `REM-{seq:5}` → `REM-00001`) ed `effects`: modifiche alle risposte di altri strumenti per la stessa chiave (`{ tool, set, increment }`) |
+| `each`, `whole`, `omit`, `common` | lettura per elenco | Vedi «Lettura per elenco» sotto: la chiamata porta un elenco di valori della chiave e la risposta ha un elemento per valore |
 | `forced` | tutti | Risposte che uno scenario impone alla chiamata successiva (`fail_next`); il valore `timeout` fa scadere la chiamata (un'eccezione di scadenza, come una fonte vera), e per una scrittura una chiamata scaduta non viene ricordata per l'idempotenza |
 
 ```yaml
@@ -270,6 +294,39 @@ forced:
 ```
 
 Ordine di una scrittura: idempotenza, risposta imposta da `fail_next`, risposta propria della chiave, controlli, successo.
+
+**Lettura per elenco.** Un'API che cerca più chiavi in una chiamata (fino a 10 codici soggetto, una risposta con un elemento per codice) non ha una risposta per chiave ma una **composta**. Il finto la dichiara così:
+
+| Campo | Significato |
+|---|---|
+| `key` | un solo campo d'ingresso, quello che porta l'**elenco** dei valori (`subjectCodes`) |
+| `each.into` | il campo d'uscita che porta gli elementi (`items`); nella firma dell'uscita è scritto «`[ { campo: tipo, .. } ] \| null`» e da lì il lint ricava i campi dell'elemento |
+| `each.item_key` | il campo dell'elemento che ripete il valore della chiave (`subjectCode`): lo scrive il motore |
+| `each.missing` | l'elemento per un valore senza voce in `answers` |
+| `answers` | per ogni valore, l'elemento (senza `item_key`) |
+| `common` | gli altri campi della risposta (`status: Found`), uguali per ogni chiamata; mai l'elenco |
+| `whole` | valori che fanno rispondere l'**intera chiamata** in un altro modo (`ZZ-DOWN: { status: Unavailable, items: null }`): vale il primo valore dell'elenco che c'è in `whole` |
+| `omit` | valori per cui la fonte **non dà l'elemento** (una risposta incompleta) |
+
+Il motore compone `{ <common>, <into>: [un elemento per ogni valore dell'elenco, nell'ordine dato, meno gli omessi] }`; un valore ripetuto dà un elemento per ogni occorrenza. `forced` e `fail_next` valgono per l'intera chiamata. `change` e `vanish_after_calls` lavorano sugli `answers` di un valore. Una lettura per elenco non ha `missing` al livello radice: il suo elemento è `each.missing`.
+
+```yaml
+# mock/subject_reminders.find.mock.yaml
+tool: subject_reminders.find
+key: subjectCodes
+each:
+  into: items
+  item_key: subjectCode
+  missing: { exists: true, reminded: false, description: null, note: null }
+common: { status: Found }
+whole:
+  ZZ-DOWN: { status: Unavailable, items: null }
+omit: [ZZ-OMIT]
+answers:
+  ABC123: { exists: true, reminded: true, description: "Alfa Meccanica S.p.A.", note: null }
+forced:
+  Timeout: timeout
+```
 
 **Comandi degli scenari** (passo `mock`): `fail_next` impone una risposta di `forced` alla chiamata successiva di quello strumento; `change` modifica la risposta di una chiave da quel momento (`set` sostituisce campi, `increment` li somma: per esempio una promessa aperta che nasce); `vanish_after_calls` fa sparire la chiave dopo quel numero di chiamate dello strumento, mentre i controlli delle scritture la vedono ancora (una fonte che perde un record tra due letture). L'attesa `writes` conta le scritture riuscite per chiave.
 
@@ -311,6 +368,9 @@ Lo strumento restituisce **una riga per regola violata**, con la voce della sche
 | R24 | (L6) Nessuna domanda aperta che blocca l'uso reale |
 | R25 | (L3) Ogni stato finale che chiede dati dichiara `asks_input`: il nodo è un I, i prefissi iniziano un testo di `texts`, il nodo dichiara `slots` e sono campi del contratto del modello (§3.2.2, C1). Avviso per un finale raggiunto da un esito `NeedsInput`/`Ask…`/`Missing…` senza `asks_input`; **errore** per ogni finale senza dichiarazione (`asks_input` oppure `none`) se `meta.input_requests_declared` è vero (obbligatorio per le schede nuove) |
 | R26 | (L4) Ogni finale con `asks_input` ha uno scenario `covers.continuation` eseguibile con almeno due turni dell'operatore; `continuation` cita solo finali che chiedono dati |
+| R27 | (L3) Ogni nodo ha il suo passo per la chat nel blocco `steps` (o `none`), con codice unico in kebab-case, tipo `agent`/`tool`/`check`/`workflow` e nomi it/en; ogni H ha il suo passo di attesa; le attese `expect.steps.codes` citano solo codici dichiarati (§3.2.2, C3). Avviso per un esito senza nota |
+| R28 | (L3) Ogni risposta conclusa senza errore e che non chiede dati dichiara `follow_up` (nodo I, prefissi del testo salvato nella cronologia, che sono un testo di `texts`; il finale è tra `descriptor.history_text`; il nodo dichiara `slots`) oppure `follow_up: none`; **errore** per ogni finale senza dichiarazione se `meta.follow_ups_declared` è vero (obbligatorio per le schede nuove) (§3.2.2, C4) |
+| R29 | (L4) Ogni finale con `follow_up` ha uno scenario `covers.follow_up` eseguibile con almeno due turni dell'operatore; `follow_up` cita solo finali che si possono seguire |
 
 R10 chiede anche, per ogni stato finale, `state` (`completed`, `cancelled` o `failed`, il `workflowState` del risultato: `failed` per un errore della capability, come la fonte non disponibile) ed `error_code`. R16 vale anche per i nomi dei campi: `on`, `off`, `yes`, `no` sono letti da YAML come booleani.
 Il lint è [Strumenti/scheda_lint.py](Strumenti/scheda_lint.py), con lo [schema JSON](Strumenti/scheda-capability.schema.json) dei blocchi e la tabella regole → livelli nel [README](Strumenti/README.md). R3 nel lint: un ciclo è limitato se passa da un H (ogni giro richiede una risposta dell'operatore, limitata dal run) o da un arco con `max_rounds`.

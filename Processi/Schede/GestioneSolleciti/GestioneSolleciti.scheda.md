@@ -1,14 +1,14 @@
 # Scheda di capability – Gestione solleciti (NetaCredit_Agent)
 
-> Livello **L5**, versione 0.9 **firmata da Walter Spagna il 18/12/2026** (la 0.8 era firmata da Walter Spagna il 15/12/2026; la 0.9 aggiunge la continuazione di una richiesta del codice soggetto, regola C1 del formalismo §3.2.2: `asks_input` sul finale `NeedsInput`, `slots` di I1, regola B12, scenari S29 e S30; il resto è invariato). La 0.8 adeguava la 0.7 al formalismo degli strumenti di dominio: stato dell'API vera, strumenti finti nel pacchetto `mock/`, passo `mock` degli scenari; comportamento invariato; workflow alla versione 3 perché lo stato del cliente porta l'impronta data dalla fonte, §18 riga 6. L6 (uso reale) aspetta la risposta a Q4. Una modifica a un blocco strutturato, a un file di istruzioni o a un file finto rompe la firma ([lint](../../Strumenti/scheda_lint.py)). Ricavata dal codice di `Agents/NetaCreditAgent` (workflow `gestione-solleciti` versione 1) per verificare che dalla sola scheda si possa rigenerare la capability. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
+> Livello **L5**, versione 1.1 **da rifirmare** (la 1.1 dichiara con `follow_up: none` che nessuna risposta di Gestione solleciti si segue con una richiesta breve, regola comune C4 del formalismo §3.2.2: comportamento invariato; la 1.0 era firmata il 19/12/2026 e portava i due meccanismi standard del CreditAgent, cultura dell'utente e passi della chat, regole comuni C2 e C3, e dichiarava per ogni finale se chiede dati; la 0.9 (firmata il 18/12/2026) aggiungeva la continuazione di una richiesta del codice soggetto, regola C1 del formalismo §3.2.2: `asks_input` sul finale `NeedsInput`, `slots` di I1, regola B12, scenari S29 e S30; il resto è invariato). La 0.8 adeguava la 0.7 al formalismo degli strumenti di dominio: stato dell'API vera, strumenti finti nel pacchetto `mock/`, passo `mock` degli scenari; comportamento invariato; workflow alla versione 3 perché lo stato del cliente porta l'impronta data dalla fonte, §18 riga 6. L6 (uso reale) aspetta la risposta a Q4. Una modifica a un blocco strutturato, a un file di istruzioni o a un file finto rompe la firma ([lint](../../Strumenti/scheda_lint.py)). Ricavata dal codice di `Agents/NetaCreditAgent` (workflow `gestione-solleciti` versione 1) per verificare che dalla sola scheda si possa rigenerare la capability. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
 
 ```yaml scheda:meta
 capability: CreditGestioneSollecitiAgent
 agent: NetaCredit_Agent
 workflow_id: gestione-solleciti
 workflow_version: 3
-version: 0.9
-date: 2026-12-18
+version: 1.1
+date: 2026-12-20
 status: "pronta"
 level: L5
 source: retroattiva, dal codice
@@ -19,10 +19,12 @@ platform_defaults:
   run_max_turns: 20
   run_max_tokens: 150000
   turn_timeout_seconds: 180
+input_requests_declared: true
+follow_ups_declared: true
 signed_by: "Walter Spagna"
-signed_at: "2026-12-18"
-signed_version: "0.9"
-signed_hash: "1a2db9a7c00eabe5"
+signed_at: "2026-12-21"
+signed_version: "1.1"
+signed_hash: "4c64a65ea94346ef"
 ```
 
 ## 1. Obiettivo (L0, sintesi)
@@ -40,13 +42,13 @@ Questa scheda descrive **solo la capability**. Ciò che segue è della piattafor
 | Dispatcher dell'agente (capability abilitate, classificatore, passaggio ad Analytics), testi composti dal descrittore (blocco `descriptor`) | `NetaCreditDispatcher` |
 | Motore dei run: attese, scadenze, versioni delle proposte, un effetto per run | `AI.Framework.Agents.Workflows` |
 | Nodo R: ciclo limitato, piano, appunti, verifica; limiti nella sezione `Reasoning` della configurazione | `Reasoning/` (gap 15) |
-| Superficie MCP (`netacredit_get_answer`), risultato standard, registro dei consumi, resoconto dei passi e suo allegato | `Mcp/`, `Contracts/`, `Steps/` (gap 16) |
+| Superficie MCP (`netacredit_get_answer`), risultato standard, registro dei consumi, passi della chat (`workflowSteps`, recorder e catalogo) | `Mcp/`, `Contracts/`, `Steps/` (gap 16) |
 | Strumenti finti: eseguono i file `mock/` del pacchetto dietro l'interfaccia degli strumenti di dominio e offrono all'oracolo i comandi del passo `mock` ([formalismo](../../Scheda-Capability.md) §5.2) | da realizzare; oggi la fonte dimostrativa in `Domain/`, con gli stessi dati |
 
 **Cosa fa la capability oltre al grafo:**
 - **registra il motore dei run** con i limiti di `platform_defaults` (sezione `Workflows:gestione-solleciti`) e il suo workflow con id e versione di `meta`. È un limite noto della piattaforma: con più capability vincono i limiti della prima registrata;
 - **all'avvio di un run nuovo annulla i run in attesa** dello stesso operatore e della stessa conversazione per questo workflow (al massimo 5), perché una proposta dimenticata non torni in vita;
-- **ogni risposta di un turno porta il resoconto dei passi** (`Steps/`): i passi del turno più, per un run in attesa, «Attesa dell'operatore», con l'allegato del contratto con il portale (`test-hooks.portal_contract`). La conferma con `credit_register_reminder` non porta l'allegato.
+- **ogni risposta di un turno porta i passi della chat** (`workflowSteps`, regola comune C3, blocco `steps` §7.1): i passi che i nodi hanno eseguito nel turno più, per un run in attesa, il passo di attesa (`approval` o `operator-input`), scritti dal meccanismo standard di `AI.Framework.Agents.Workflows.Tracing` come fa il CreditAgent; nessun allegato di testo. Anche la risposta del tool di conferma (`credit_register_reminder`) porta i passi che ha eseguito. Contratto con il portale: `test-hooks.portal_contract`.
 
 **Esiti di piattaforma** (valgono per ogni capability, non hanno archi in questa scheda): attesa scaduta (60 minuti), turno oltre 180 secondi, più di 20 risposte dell'operatore o più di 150.000 token nel run. I loro testi e codici sono nel §11, `engine`.
 
@@ -280,20 +282,20 @@ Legenda: rettangolo D, rettangolo doppio R, esagono H, cilindro E, ovale stato f
 ### 3.5 Stati finali
 
 ```yaml scheda:finals
-- { id: Registered,       wrote: "yes", state: completed, error_code: null,   text: "Sollecito registrato per il cliente {code} tramite {canale} (riferimento {id})." }
-- { id: NoAction,         wrote: "no", state: completed, error_code: null,    text: "Nessuna azione adesso per il cliente {code}: non ho registrato nulla. + i motivi, uno per riga" }
-- { id: Cancelled,        wrote: "no", state: cancelled, error_code: null,    text: "Operazione annullata: nessun sollecito è stato registrato." }
-- { id: NeedsInput,       wrote: "no", state: completed, error_code: needs-input,    text: "vedi §11 needs_input (3 varianti: tabella assente, colonna assente, valori non validi)", asks_input: { node: I1, prefixes: ["Per questa funzionalità serve anche il"] } }
-- { id: OutOfScope,       wrote: "no", state: completed, error_code: out-of-scope,    text: "testo del dispatcher sulle cose che l'agente sa fare (piattaforma, senza analisi dati)" }
-- { id: Unclear,          wrote: "no", state: completed, error_code: request-unclear,    text: "Non ho capito la richiesta. Scrivi, ad esempio, «Sollecita il cliente ABC123»." }
-- { id: CustomerNotFound, wrote: "no", state: completed, error_code: customer-not-found,    text: "Il cliente {code} non risulta nell'estratto conto. Controlla il codice e riprova." }
-- { id: NotRemindable,    wrote: "no", state: completed, error_code: active-plan,    text: "Il cliente {code} ha un piano di rateizzazione attivo: non preparo un sollecito." }
-- { id: ChoiceNotValid,   wrote: "no", state: completed, error_code: choice-not-valid, outcome: Cancelled,    text: "La risposta non corrisponde a nessuna delle opzioni proposte. Riscrivi la richiesta." }
-- { id: NoProposal,       wrote: "no", state: completed, error_code: no-proposal,    text: "Non sono riuscito a preparare una proposta affidabile nei limiti previsti: non ho registrato nulla. Puoi riprovare più tardi." }
-- { id: Conflict,         wrote: "no", state: completed, error_code: state-changed,    text: "La situazione del cliente è cambiata dopo la proposta: non ho registrato nulla. Riscrivi la richiesta per avere una proposta aggiornata." }
-- { id: Rejected,         wrote: "no", state: completed, error_code: registration-rejected,    text: "Il sollecito è stato rifiutato: {motivo}. Non è stato registrato nulla e non riprovo." }
-- { id: OutcomeUnknown,   wrote: "maybe", state: completed, error_code: registration-outcome-unknown, text: "La fonte non ha risposto in tempo e non so se il sollecito è stato registrato. Non lo ripeto: verifica sul cliente prima di riprovare." }
-- { id: AlreadyAttempted, wrote: "maybe", state: completed, error_code: effect-already-attempted, text: "La registrazione di questa proposta era già stata tentata: non la ripeto. Verifica sul cliente se il sollecito risulta registrato." }
+- { id: Registered,       wrote: "yes", state: completed, error_code: null,   text: "Sollecito registrato per il cliente {code} tramite {canale} (riferimento {id}).", asks_input: none, follow_up: none }
+- { id: NoAction,         wrote: "no", state: completed, error_code: null,    text: "Nessuna azione adesso per il cliente {code}: non ho registrato nulla. + i motivi, uno per riga", asks_input: none, follow_up: none }
+- { id: Cancelled,        wrote: "no", state: cancelled, error_code: null,    text: "Operazione annullata: nessun sollecito è stato registrato.", asks_input: none }
+- { id: NeedsInput,       wrote: "no", state: completed, error_code: needs-input,    text: "vedi §11 needs_input (3 varianti: tabella assente, colonna assente, valori non validi)", asks_input: { node: I1, prefixes: ["Per questa funzionalità serve anche il", "For this feature I also need the"] } }
+- { id: OutOfScope,       wrote: "no", state: completed, error_code: out-of-scope,    text: "testo del dispatcher sulle cose che l'agente sa fare (piattaforma, senza analisi dati)", asks_input: none }
+- { id: Unclear,          wrote: "no", state: completed, error_code: request-unclear,    text: "Non ho capito la richiesta. Scrivi, ad esempio, «Sollecita il cliente ABC123».", asks_input: none }
+- { id: CustomerNotFound, wrote: "no", state: completed, error_code: customer-not-found,    text: "Il cliente {code} non risulta nell'estratto conto. Controlla il codice e riprova.", asks_input: none }
+- { id: NotRemindable,    wrote: "no", state: completed, error_code: active-plan,    text: "Il cliente {code} ha un piano di rateizzazione attivo: non preparo un sollecito.", asks_input: none }
+- { id: ChoiceNotValid,   wrote: "no", state: completed, error_code: choice-not-valid, outcome: Cancelled,    text: "La risposta non corrisponde a nessuna delle opzioni proposte. Riscrivi la richiesta.", asks_input: none }
+- { id: NoProposal,       wrote: "no", state: completed, error_code: no-proposal,    text: "Non sono riuscito a preparare una proposta affidabile nei limiti previsti: non ho registrato nulla. Puoi riprovare più tardi.", asks_input: none }
+- { id: Conflict,         wrote: "no", state: completed, error_code: state-changed,    text: "La situazione del cliente è cambiata dopo la proposta: non ho registrato nulla. Riscrivi la richiesta per avere una proposta aggiornata.", asks_input: none }
+- { id: Rejected,         wrote: "no", state: completed, error_code: registration-rejected,    text: "Il sollecito è stato rifiutato: {motivo}. Non è stato registrato nulla e non riprovo.", asks_input: none }
+- { id: OutcomeUnknown,   wrote: "maybe", state: completed, error_code: registration-outcome-unknown, text: "La fonte non ha risposto in tempo e non so se il sollecito è stato registrato. Non lo ripeto: verifica sul cliente prima di riprovare.", asks_input: none }
+- { id: AlreadyAttempted, wrote: "maybe", state: completed, error_code: effect-already-attempted, text: "La registrazione di questa proposta era già stata tentata: non la ripeto. Verifica sul cliente se il sollecito risulta registrato.", asks_input: none }
 ```
 
 `wrote`: `yes` lo stato ha scritto, `no` non ha scritto nulla, `maybe` non si sa (l'operatore è avvisato di verificare).
@@ -587,6 +589,104 @@ E1:
   rules: [B2, B5]
 ```
 
+### 7.1 Passi della chat
+
+Regola comune C3 ([formalismo](../../Scheda-Capability.md) §3.2.2): la chat mostra i passi che il turno ha eseguito, con il meccanismo standard di `AI.Framework.Agents.Workflows.Tracing` (lo stesso del CreditAgent). Ogni nodo che è un executor del grafo ha un passo: **codice** stabile, **tipo** (`agent` un passo con modello, `tool` una fonte o uno strumento, `check` un controllo del codice, `workflow` altro), **nome** e **nota dell'esito** in italiano e in inglese; D4 non è un executor (vive dentro R1 e D3) e dichiara `none`. I passi di attesa sono quelli della piattaforma: `approval` (H2) e `operator-input` (H1 e H3). Le note sono testo fisso o conteggi: mai il codice del cliente, importi, nomi o testo dell'operatore, né il piano e gli strumenti del nodo R (regola 9). I nomi e le note stanno nei file di localizzazione del server (`step.netacredit.*`).
+
+```yaml scheda:steps
+waiting:
+  approval: { it: "Conferma del sollecito", en: "Confirmation of the reminder" }
+  operator-input: { it: "Risposta dell'operatore", en: "Answer of the operator" }
+nodes:
+  I1:
+    code: intake
+    kind: agent
+    name: { it: "Comprensione della richiesta", en: "Understanding the request" }
+    notes:
+      Ready: { it: "cliente individuato e verificato", en: "customer found and checked" }
+      ChooseRow: { it: "più clienti nella tabella: scelta all'operatore", en: "more customers in the table: the operator chooses" }
+      NeedsInput: { it: "manca un dato necessario", en: "a needed piece of data is missing" }
+      OutOfScope: { it: "richiesta non pertinente", en: "request not relevant" }
+      Unclear: { it: "richiesta non chiara", en: "request not clear" }
+  H1:
+    code: row-answer
+    kind: workflow
+    name: { it: "Scelta del cliente", en: "Choosing the customer" }
+    notes:
+      Selected: { it: "riga scelta tra quelle proposte", en: "row chosen among those offered" }
+      Invalid: { it: "risposta non valida: processo chiuso", en: "answer not valid: process closed" }
+  D1:
+    code: resolve
+    kind: tool
+    name: { it: "Ricerca del cliente", en: "Searching the customer" }
+    notes:
+      Found: { it: "cliente trovato", en: "customer found" }
+      NotFound: { it: "cliente non trovato: processo chiuso", en: "customer not found: process closed" }
+  D2:
+    code: prerequisites
+    kind: check
+    name: { it: "Controllo dei prerequisiti", en: "Checking the prerequisites" }
+    notes:
+      Ok: { it: "nessun piano di rateizzazione attivo", en: "no active installment plan" }
+      ActivePlan: { it: "piano di rateizzazione attivo: processo chiuso", en: "active installment plan: process closed" }
+  R1:
+    code: reasoner
+    kind: agent
+    name: { it: "Preparazione della proposta", en: "Preparing the proposal" }
+    notes:
+      Verified: { it: "proposta preparata e verificata", en: "proposal prepared and verified" }
+      Unverified: { it: "proposta preparata ma non del tutto verificata", en: "proposal prepared but not fully verified" }
+      LimitReached: { it: "nessuna proposta affidabile", en: "no reliable proposal" }
+      NoOutput: { it: "nessuna proposta affidabile", en: "no reliable proposal" }
+    detail: { it: "chiamate al modello: {n}, strumenti: {n}, giri di verifica: {n}", en: "model calls: {n}, tools: {n}, verification rounds: {n}" }   # solo conteggi
+  D3:
+    code: validate
+    kind: check
+    name: { it: "Validazione della proposta", en: "Validating the proposal" }
+    notes:
+      Valid: { it: "cifre ricalcolate dalla fonte e regole rispettate", en: "figures recomputed from the source and rules respected" }
+      Invalid: { it: "la proposta non è valida", en: "the proposal is not valid" }
+      NotFound: { it: "cliente non trovato: processo chiuso", en: "customer not found: process closed" }
+    detail: { it: "rilievi: {n}", en: "findings: {n}" }
+  D4: none                           # il ripiego si decide dentro R1 e D3: nessun executor suo
+  H3:
+    code: fallback-answer
+    kind: workflow
+    name: { it: "Scelta dopo un limite", en: "Choice after a limit" }
+    notes:
+      Retry: { it: "riprovare con meno lavoro", en: "try again with less work" }
+      Proceed: { it: "andare avanti con ciò che c'è (non verificato)", en: "go on with what there is (not verified)" }
+      Cancel: { it: "annullare", en: "cancel" }
+      Invalid: { it: "risposta non valida", en: "answer not valid" }
+  H2:
+    code: approval
+    kind: workflow
+    name: { it: "Decisione sulla proposta", en: "Decision on the proposal" }
+    notes:
+      Approve: { it: "conferma con il pulsante", en: "confirmed with the button" }
+      Reject: { it: "annullamento", en: "cancelled" }
+      ChangeChannel: { it: "richiesta di un altro canale", en: "another channel requested" }
+      Text: { it: "messaggio scritto (non conferma)", en: "written message (does not confirm)" }
+      Reopen: { it: "messaggio scritto (non conferma)", en: "written message (does not confirm)" }
+  I2:
+    code: correction
+    kind: agent
+    name: { it: "Lettura della correzione", en: "Reading the correction" }
+    notes:
+      ChangeChannel: { it: "richiesta di cambio canale", en: "request to change channel" }
+      Cancel: { it: "richiesta di annullamento", en: "request to cancel" }
+      Reopen: { it: "messaggio non compreso", en: "message not understood" }
+  E1:
+    code: effect
+    kind: tool
+    name: { it: "Registrazione del sollecito", en: "Registering the reminder" }
+    notes:
+      Saved: { it: "registrato", en: "registered" }
+      Conflict: { it: "non registrato: la situazione del cliente è cambiata", en: "not registered: the situation of the customer changed" }
+      Rejected: { it: "rifiutato dalla fonte", en: "refused by the source" }
+      Unknown: { it: "esito non noto", en: "outcome not known" }
+      AlreadyAttempted: { it: "già tentata per questa proposta: non ripetuta", en: "already tried for this proposal: not repeated" }
+```
 ## 8. Strumenti
 
 Gli strumenti di lettura di R1 e le operazioni della fonte sono **strumenti di dominio**: oggi la capability li usa attraverso i loro finti (`mock/`, uno per strumento, con i dati del §15). Per nessuno si sa ancora quale API del prodotto lo realizzerà (`status: unknown`, domanda Q4): le API che CreditAgentRefactor usa per estratto conto e riscontri sono anch'esse dimostrative, quindi il [catalogo del credito](../../Cataloghi/credito/catalogo.md) non ne ha ancora una voce. Quando Q4 avrà risposta, ogni strumento diventerà `existing`, `change` o `new` (con la sua scheda API).
@@ -710,58 +810,101 @@ Dati personali: il codice cliente e la proposta stanno nel fascicolo; al modello
 
 ## 11. Testi per l'operatore
 
-Tutti composti dal codice, in italiano. Il modello non scrive mai un testo per l'operatore (i motivi della proposta sono dati del modello, mostrati come elenco).
+Tutti composti dal codice, nella cultura dell'utente (it-IT o en-US, regola comune C2 del formalismo §3.2.2): il modello non scrive mai un testo per l'operatore (i motivi della proposta sono dati del modello, mostrati come elenco, nella lingua in cui li scrive).
 
 ```yaml scheda:texts
-questions:
-  ChooseRowQuestion: "Per quale cliente vuoi preparare il sollecito?"
-  FallbackQuestion:  "Non sono riuscito a preparare una proposta affidabile nei limiti previsti. Come vuoi procedere?"
-proposal:
-  header_reminder: "Proposta per il cliente {code}: sollecito tramite {etichetta canale}."
-  header_none:     "Proposta per il cliente {code}: nessuna azione adesso."
-  reasons_title:   "Motivi:"
-  facts_title:     "Dati su cui si basa (ricalcolati dalla fonte):"
-  partial:         "Attenzione: questa proposta non ha superato del tutto il controllo di qualità. Valutala con cura."
-  footer_reminder: "Conferma con il pulsante, scegli un altro canale oppure scrivi cosa cambiare."
-  footer_none:     "Conferma con il pulsante oppure annulla."
-  footer_exhausted: "Hai raggiunto il numero massimo di correzioni: puoi solo confermare o annullare."
-notices:
-  nothing-to-change:     "La modifica richiesta non cambia la proposta."
-  not-understood:        "Non ho capito la modifica richiesta."
-  text-does-not-confirm: "Un messaggio scritto non conferma: per registrare il sollecito usa il pulsante di conferma."
-  corrections-exhausted: "Hai raggiunto il numero massimo di correzioni."
-  stale-version:         "La proposta è stata aggiornata: conferma quella che vedi ora."
-  channel-not-available: "Il canale richiesto non è disponibile: puoi usare e-mail, telefono o lettera."
-labels:
-  channel: { email: "e-mail", phone: "telefono", letter: "lettera" }
-  fact:
-    overdue_amount: "Importo scaduto"
-    days_past_due: "Giorni di ritardo"
-    reminders_sent: "Solleciti già inviati"
-    open_promises: "Promesse di pagamento aperte"
-    open_promise: "Promesse di pagamento aperte"
-    reminders_without_reply: "Solleciti senza risposta"
-    broken_promises: "Promesse non mantenute"
-    last_reminder_channel: "Canale dell'ultimo sollecito"
-  fact_value: "un fatto *_channel con valore email|phone|letter si mostra con l'etichetta del canale"
-  refusal: { customer-blocked: "il cliente risulta bloccato", channel-not-accepted: "il canale non è accettato", customer-not-found: "il cliente non esiste", default: "una regola della fonte lo impedisce" }
+# Italiano e inglese: i testi stanno in Localization/01_<COMPONENTE>_MCP.<cultura>.json del server (chiavi solleciti.*, regola comune C2); la cultura è quella dell'utente
+it:
+  questions:
+    ChooseRowQuestion: "Per quale cliente vuoi preparare il sollecito?"
+    FallbackQuestion:  "Non sono riuscito a preparare una proposta affidabile nei limiti previsti. Come vuoi procedere?"
+  proposal:
+    header_reminder: "Proposta per il cliente {code}: sollecito tramite {etichetta canale}."
+    header_none:     "Proposta per il cliente {code}: nessuna azione adesso."
+    reasons_title:   "Motivi:"
+    facts_title:     "Dati su cui si basa (ricalcolati dalla fonte):"
+    partial:         "Attenzione: questa proposta non ha superato del tutto il controllo di qualità. Valutala con cura."
+    footer_reminder: "Conferma con il pulsante, scegli un altro canale oppure scrivi cosa cambiare."
+    footer_none:     "Conferma con il pulsante oppure annulla."
+    footer_exhausted: "Hai raggiunto il numero massimo di correzioni: puoi solo confermare o annullare."
+  notices:
+    nothing-to-change:     "La modifica richiesta non cambia la proposta."
+    not-understood:        "Non ho capito la modifica richiesta."
+    text-does-not-confirm: "Un messaggio scritto non conferma: per registrare il sollecito usa il pulsante di conferma."
+    corrections-exhausted: "Hai raggiunto il numero massimo di correzioni."
+    stale-version:         "La proposta è stata aggiornata: conferma quella che vedi ora."
+    channel-not-available: "Il canale richiesto non è disponibile: puoi usare e-mail, telefono o lettera."
+  labels:
+    channel: { email: "e-mail", phone: "telefono", letter: "lettera" }
+    fact:
+      overdue_amount: "Importo scaduto"
+      days_past_due: "Giorni di ritardo"
+      reminders_sent: "Solleciti già inviati"
+      open_promises: "Promesse di pagamento aperte"
+      open_promise: "Promesse di pagamento aperte"
+      reminders_without_reply: "Solleciti senza risposta"
+      broken_promises: "Promesse non mantenute"
+      last_reminder_channel: "Canale dell'ultimo sollecito"
+    fact_value: "un fatto *_channel con valore email|phone|letter si mostra con l'etichetta del canale"
+    refusal: { customer-blocked: "il cliente risulta bloccato", channel-not-accepted: "il canale non è accettato", customer-not-found: "il cliente non esiste", default: "una regola della fonte lo impedisce" }
+  engine:                              # esiti del motore e del turno (piattaforma); il risultato non ha outcome
+    stale:   { state: failed,  error_code: "codice del motore", text: "Questa risposta non corrisponde più alla richiesta in attesa: non è cambiato nulla. Usa la richiesta più recente." }
+    expired: { state: expired, error_code: "codice del motore, altrimenti expired", text: "La richiesta è scaduta: non ho registrato nulla. Scrivi di nuovo la richiesta per ripartire." }
+    failed:  { state: failed,  error_code: "codice del motore, altrimenti workflow-failed", text: "Non sono riuscito a completare la richiesta e non ho registrato nulla. Riprova tra poco." }
+    timeout: { state: failed,  error_code: workflow-timeout, text: "come failed" }
+    timeout_after_effect: "se il turno di una conferma fallisce o scade, si rilegge il run: con un effetto avviato senza esito (o un run che non si legge) il risultato è OutcomeUnknown, state completed, error_code registration-outcome-unknown (mai «non ho registrato nulla»)"
+    stale_click: "un clic su un pulsante dell'approvazione che non corrisponde alla porta in attesa, o un testo usato come azione, è stale con error_code not-pending"
+  needs_input:
+    no-column:      "Per questa funzionalità serve anche il {etichetta}. La tabella dei risultati non ha una colonna che lo contiene: rifai la query di analisi dati includendo il {etichetta} e riprova."
+    invalid-values: "Per questa funzionalità serve anche il {etichetta}. La colonna che sembra contenerlo non ha valori validi: controlla la query di analisi dati e riprova."
+    no-table:       "Per questa funzionalità serve anche il {etichetta}. Scrivilo nella richiesta, oppure estrai prima con l'analisi dati l'elenco dei clienti includendo il {etichetta}, poi chiedimi il sollecito."
+    label: { customerCode: "codice soggetto" }
+en:
+  questions:
+    ChooseRowQuestion: "Which customer do you want to prepare the reminder for?"
+    FallbackQuestion:  "I could not prepare a reliable proposal within the limits. How do you want to proceed?"
+  proposal:
+    header_reminder: "Proposal for customer {code}: reminder through {etichetta canale}."
+    header_none:     "Proposal for customer {code}: no action now."
+    reasons_title:   "Reasons:"
+    facts_title:     "Data it is based on (recomputed from the source):"
+    partial:         "Warning: this proposal did not fully pass the quality check. Evaluate it with care."
+    footer_reminder: "Confirm with the button, choose another channel or write what to change."
+    footer_none:     "Confirm with the button or cancel."
+    footer_exhausted: "You have reached the maximum number of corrections: you can only confirm or cancel."
+  notices:
+    nothing-to-change:     "The requested change does not alter the proposal."
+    not-understood:        "I did not understand the requested change."
+    text-does-not-confirm: "A written message does not confirm: to register the reminder use the confirmation button."
+    corrections-exhausted: "You have reached the maximum number of corrections."
+    stale-version:         "The proposal has been updated: confirm the one you see now."
+    channel-not-available: "The requested channel is not available: you can use e-mail, phone or letter."
+  labels:
+    channel: { email: "e-mail", phone: "phone", letter: "letter" }
+    fact:
+      overdue_amount: "Overdue amount"
+      days_past_due: "Days past due"
+      reminders_sent: "Reminders already sent"
+      open_promises: "Open payment promises"
+      open_promise: "Open payment promises"
+      reminders_without_reply: "Reminders without a reply"
+      broken_promises: "Broken promises"
+      last_reminder_channel: "Channel of the last reminder"
+    refusal: { customer-blocked: "the customer is blocked", channel-not-accepted: "the channel is not accepted", customer-not-found: "the customer does not exist", default: "a rule of the source prevents it" }
+  engine:
+    stale:   { text: "This answer no longer matches the pending request: nothing changed. Use the most recent request." }
+    expired: { text: "The request has expired: I registered nothing. Write the request again to start over." }
+    failed:  { text: "I could not complete the request and I registered nothing. Try again shortly." }
+  needs_input:
+    no-column:      "For this feature I also need the {etichetta}. The table of results has no column that holds it: repeat the data analysis query including the {etichetta} and try again."
+    invalid-values: "For this feature I also need the {etichetta}. The column that seems to hold it has no valid values: check the data analysis query and try again."
+    no-table:       "For this feature I also need the {etichetta}. Write it in the request, or first extract the list of customers with the data analysis including the {etichetta}, then ask me for the reminder."
+    label: { customerCode: "subject code" }
 finals: vedi §3.5
 format:                              # come il codice compone i testi
   proposal: "[avviso + riga vuota] intestazione, riga vuota, «Motivi:» e un motivo per riga «- {motivo}», riga vuota, titolo dei dati e un fatto per riga «- {etichetta}: {valore}», [riga vuota + partial], riga vuota, piede"
   fact_value: "il valore come lo ha scritto il nodo R (ha superato la verifica di D3); un fatto *_channel con valore email|phone|letter si mostra con l'etichetta del canale; un tipo di fatto senza etichetta si mostra con il suo codice con gli _ sostituiti da spazi"
   no_action: "«Nessuna azione adesso per il cliente {code}: non ho registrato nulla.» poi un motivo per riga «- {motivo}»"
-engine:                              # esiti del motore e del turno (piattaforma); il risultato non ha outcome
-  stale:   { state: failed,  error_code: "codice del motore", text: "Questa risposta non corrisponde più alla richiesta in attesa: non è cambiato nulla. Usa la richiesta più recente." }
-  expired: { state: expired, error_code: "codice del motore, altrimenti expired", text: "La richiesta è scaduta: non ho registrato nulla. Scrivi di nuovo la richiesta per ripartire." }
-  failed:  { state: failed,  error_code: "codice del motore, altrimenti workflow-failed", text: "Non sono riuscito a completare la richiesta e non ho registrato nulla. Riprova tra poco." }
-  timeout: { state: failed,  error_code: workflow-timeout, text: "come failed" }
-  timeout_after_effect: "se il turno di una conferma fallisce o scade, si rilegge il run: con un effetto avviato senza esito (o un run che non si legge) il risultato è OutcomeUnknown, state completed, error_code registration-outcome-unknown (mai «non ho registrato nulla»)"
-  stale_click: "un clic su un pulsante dell'approvazione che non corrisponde alla porta in attesa, o un testo usato come azione, è stale con error_code not-pending"
-needs_input:
-  no-column:      "Per questa funzionalità serve anche il {etichetta}. La tabella dei risultati non ha una colonna che lo contiene: rifai la query di analisi dati includendo il {etichetta} e riprova."
-  invalid-values: "Per questa funzionalità serve anche il {etichetta}. La colonna che sembra contenerlo non ha valori validi: controlla la query di analisi dati e riprova."
-  no-table:       "Per questa funzionalità serve anche il {etichetta}. Scrivilo nella richiesta, oppure estrai prima con l'analisi dati l'elenco dei clienti includendo il {etichetta}, poi chiedimi il sollecito."
-  label: { customerCode: "codice soggetto" }
 ```
 
 ## 12. Registro delle regole di business
@@ -918,10 +1061,9 @@ platform_doubles:
   conversation: "cronologia condivisa della conversazione (tabella di Analytics)"
 platform_agents: [netacredit-scope]   # agenti di modello della piattaforma che gli scenari possono preparare (il classificatore del dispatcher)
 portal_contract:                       # cosa il portale legge dal risultato oltre ai campi standard: l'oracolo lo controlla a ogni risposta
-  steps_attachment:
+  workflow_steps:                      # i passi della chat (regola C3), come quelli del CreditAgent
     applies_to: "ogni risposta di netacredit_get_answer con routeKind workflow:<id> e workflowState pending, completed o cancelled"
-    type: pandasResult                 # StepsReport.AttachmentType della piattaforma; il portale lo mostra come file StepsResults
-    starts_with: "Sequenza degli step eseguiti"
+    waiting_when_pending: true         # con workflowState pending l'ultimo passo ha stato pending (il passo di attesa)
 default_capabilities: [CreditGestioneSollecitiAgent]   # capability abilitate se lo scenario non dice altro: il dispatcher non chiama modelli
 ```
 
@@ -968,9 +1110,9 @@ tables:
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_code, code: ABC123 }] }
     - node: { id: R1, results: [{ outcome: Verified, output: ABC123 }] }
     - operator: { writes: "Sollecita ABC123" }
-    - expect: { state: pending, pending_kind: approval, version: v1, actions: [approve, reject, channel-email, channel-letter], text_contains: ["Proposta per il cliente ABC123", "telefono", "3500"], writes: { reminder_store.register: { ABC123: 0 } }, model_calls: { netacredit-solleciti-intake: 1 }, node_calls: { R1: 1 } }
+    - expect: { state: pending, pending_kind: approval, version: v1, actions: [approve, reject, channel-email, channel-letter], text_contains: ["Proposta per il cliente ABC123", "telefono", "3500"], writes: { reminder_store.register: { ABC123: 0 } }, model_calls: { netacredit-solleciti-intake: 1 }, node_calls: { R1: 1 }, steps: { codes: [intake, resolve, prerequisites, reasoner, validate, approval] } }
     - operator: { confirms: last }
-    - expect: { state: completed, outcome: Registered, text_contains: ["Sollecito registrato per il cliente ABC123 tramite telefono"], writes: { reminder_store.register: { ABC123: 1 } } }
+    - expect: { state: completed, outcome: Registered, text_contains: ["Sollecito registrato per il cliente ABC123 tramite telefono"], writes: { reminder_store.register: { ABC123: 1 } }, steps: { codes: [approval, effect] } }
 
 - id: S02
   title: Promessa non mantenuta, la proposta cita i fatti
@@ -1387,7 +1529,7 @@ tables:
     - setup: { history_table: without_code }
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_no_column, row: 3 }] }
     - operator: { writes: "sollecita il terzo" }
-    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, pending_kind: none, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 } }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, pending_kind: none, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 }, steps: { codes: [intake] } }
     - setup: { history_table: with_code }
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_row, row: 3 }] }
     - node: { id: R1, results: [{ outcome: Verified, output: LMN555 }] }
@@ -1401,7 +1543,7 @@ tables:
   run:
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_code, code: ZZZ999 }] }
     - operator: { writes: "Sollecita ZZZ999" }
-    - expect: { state: completed, outcome: CustomerNotFound, error_code: customer-not-found, text_contains: ["Il cliente ZZZ999 non risulta"], node_calls: { R1: 0 } }
+    - expect: { state: completed, outcome: CustomerNotFound, error_code: customer-not-found, text_contains: ["Il cliente ZZZ999 non risulta"], node_calls: { R1: 0 }, steps: { codes: [intake, resolve] } }
 
 - id: S27
   title: Il cliente scompare dalla fonte prima della validazione
@@ -1431,7 +1573,7 @@ tables:
   run:
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_empty }] }
     - operator: { writes: "Vorrei fare un sollecito" }
-    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, pending_kind: none, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 } }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, pending_kind: none, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 }, steps: { codes: [intake] } }
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_unclear_code, code: ABC123 }, { fixture: intake_empty }] }
     - node: { id: R1, results: [{ outcome: Verified, output: ABC123 }] }
     - operator: { writes: "ABC123" }
@@ -1444,7 +1586,7 @@ tables:
   run:
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_empty }] }
     - operator: { writes: "Vorrei fare un sollecito" }
-    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 } }
+    - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, text_contains: ["serve anche il codice soggetto"], node_calls: { R1: 0 }, steps: { codes: [intake] } }
     - model: { agent: netacredit-solleciti-intake, replies: [{ fixture: intake_unclear }, { fixture: intake_empty }] }
     - operator: { writes: "va bene" }
     - expect: { state: completed, outcome: NeedsInput, error_code: needs-input, text_contains: ["serve anche il codice soggetto"], model_calls: { netacredit-solleciti-intake: 3 }, node_calls: { R1: 0 } }
@@ -1465,3 +1607,5 @@ Ogni esito di ogni nodo ha almeno uno scenario (regola R12) e ogni regola di bus
 | 5 | ~~La prima generazione dell'agente di sviluppo (15/12/2026, [rapporto](../../Generazioni/2026-12-15-GestioneSolleciti/Rapporto.md)) ha trovato 18 buchi della scheda e 4 della piattaforma~~ | Versione 0.7: descrittore (§2.1), cosa fa la capability oltre al grafo e confine corretto (§2), `TurnMessage` della capability, `invalid-json`, prompt e dati d'innesco di I1, stato e codice di ogni stato finale, testi e codici degli esiti del motore, formato dei testi e delle opzioni di H1, ordine dei controlli di H2 e correzioni esaurite, rilancio di R1 dopo Riprova e dopo una validazione, limiti di R1 dalla configurazione, `fact_source` e confronto delle cifre, maiuscole del codice, valori dei fatti, fonte dimostrativa della piattaforma, contratto con il portale per l'allegato dei passi (controllato dall'oracolo). Restano: S22 e S22b non eseguibili (provati dai test unitari), Q4 aperta (uso reale), limiti del motore registrati dalla capability (piattaforma) |
 | 6 | ~~Il formalismo degli strumenti di dominio (15/12/2026) chiede per ogni strumento lo stato dell'API vera e un finto nel pacchetto~~ | Versione 0.8: `status: unknown` con Q4 per i cinque strumenti di dominio, `provided_by: capability` per `credit_register_reminder` e `fact_source.get_figures`, file `mock/` ricavati dai dati dimostrativi, passo `mock` e attesa `writes` negli scenari al posto del punto di controllo `demo_source`. Il codice (piattaforma con lo strumento finto generico, oracolo) va adeguato prima della prossima generazione |
 | 7 | L'operatore risponde a una richiesta del codice soggetto con il solo codice (prove in Gradio, 17/12/2026) | Versione 0.9: regola comune C1 (formalismo §3.2.2): sks_input su NeedsInput, slots di I1, regola B12, scenari S29 e S30 (lint R25 e R26). Il codice è già allineato (SollecitoIntakeService); va rifirmata |
+| 8 | Cultura e passi della chat: il CreditAgent li ha resi standard (regole comuni C2 e C3 del formalismo) | Versione 1.0: blocco `steps` (§7.1) con codice, tipo e nomi it/en di ogni nodo e note degli esiti; `portal_contract.workflow_steps` al posto dell'allegato di testo `StepsResults` (rimosso: niente più sequenza accumulata sul run né token per passo, i consumi restano in `consumption`); attese `steps` negli scenari S01, S25 e S26; testi in italiano e in inglese, nella cultura dell'utente; `asks_input: none` sui finali che non chiedono dati (`meta.input_requests_declared`). Va rifirmata |
+| 9 | Il seguito di una risposta («e XYZ999?») è una regola comune (C4, 20/12/2026) | Versione 1.1: `meta.follow_ups_declared` e `follow_up: none` sui finali conclusi che non chiedono dati (`Registered`, `NoAction`): per ora nessun seguito, comportamento invariato. Va rifirmata |

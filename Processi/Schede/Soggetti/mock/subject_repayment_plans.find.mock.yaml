@@ -1,0 +1,28 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2, lettura per elenco). Piani di rientro attivi (PDR): dati inventati, uguali ai dati dimostrativi dei soggetti di CreditAgentRefactor (§15 della scheda).
+# Un codice senza voce è un soggetto che esiste senza piani. ZZ-PDRDOWN fa non rispondere solo questa fonte; ZZ-MIX è un soggetto che questa fonte non conosce mentre quella delle promesse lo conosce
+# (le due fonti si contraddicono: i dati sono incompleti).
+tool: subject_repayment_plans.find
+key: subjectCodes
+each:
+  into: items
+  item_key: subjectCode
+  missing: { exists: true, hasRecord: false, note: null }
+common: { status: Found }
+whole:
+  ZZ-DOWN: { status: Unavailable, items: null }
+  ZZ-PDRDOWN: { status: Unavailable, items: null }
+  ZZ-404: { status: NothingFound, items: null }
+omit: [ZZ-BAD]
+answers:
+  ABC123: { exists: true, hasRecord: true, note: null }
+  XYZ999: { exists: true, hasRecord: true, note: null }
+  LMN555: { exists: true, hasRecord: true, note: null }
+  OMG777: { exists: true, hasRecord: true, note: null }
+  ABC124: { exists: true, hasRecord: false, note: null }
+  ABC125: { exists: true, hasRecord: false, note: null }
+  DEL111: { exists: true, hasRecord: false, note: null }
+  NEW001: { exists: true, hasRecord: false, note: null }
+  NOPE001: { exists: false, hasRecord: false, note: "Soggetto non trovato." }
+  ZZ-MIX: { exists: false, hasRecord: false, note: "Soggetto non trovato." }
+forced:
+  Timeout: timeout

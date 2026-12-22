@@ -1,0 +1,28 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2, lettura per elenco). Dati inventati, uguali ai dati dimostrativi dei soggetti di CreditAgentRefactor (§15 della scheda), più due soggetti con una nota della fonte.
+# La chiamata porta un ELENCO di codici (subjectCodes) e la risposta ha un elemento per codice, nell'ordine dato. Un codice senza voce è un soggetto che esiste senza solleciti (i dati dimostrativi non
+# distinguono un soggetto inesistente: per averlo serve NOPE001, che la fonte non conosce, e per la fonte che non risponde ZZ-DOWN).
+tool: subject_reminders.find
+key: subjectCodes
+each:
+  into: items
+  item_key: subjectCode
+  missing: { exists: true, reminded: false, description: null, note: null }
+common: { status: Found }
+whole:
+  ZZ-DOWN: { status: Unavailable, items: null }
+  ZZ-404: { status: NothingFound, items: null }
+omit: [ZZ-OMIT]
+answers:
+  ABC123: { exists: true, reminded: true, description: "Alfa Meccanica S.p.A.", note: null }
+  LMN555: { exists: true, reminded: true, description: "Gamma Logistics S.p.A.", note: null }
+  DEL111: { exists: true, reminded: true, description: "Delta Energia S.p.A.", note: null }
+  OMG777: { exists: true, reminded: true, description: "Omega Service S.r.l.", note: "in attesa di esito" }
+  ABC124: { exists: true, reminded: false, description: null, note: null }
+  ABC125: { exists: true, reminded: false, description: null, note: null }
+  XYZ999: { exists: true, reminded: false, description: null, note: null }
+  NEW001: { exists: true, reminded: false, description: null, note: null }
+  NOPE001: { exists: false, reminded: false, description: null, note: "Soggetto non trovato." }
+  ZZ-BAD: { exists: true, reminded: true, description: "", note: null }
+  ZZ-MD: { exists: true, reminded: true, description: "Alfa | Beta [srl]", note: null }
+forced:
+  Timeout: timeout

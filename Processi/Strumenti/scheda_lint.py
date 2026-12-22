@@ -35,8 +35,8 @@ SCHEMA_PATH = Path(__file__).with_name("scheda-capability.schema.json")
 # Rules required by each level: a level is reached when its rules and those of the lower levels pass.
 LEVEL_RULES = {
     "L2": ["SCHEMA", "R1", "R2", "R3", "R4", "R10", "R14", "R16", "R17"],
-    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22", "R25"],
-    "L4": ["R12", "R15", "R19", "R20", "R26"],
+    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22", "R25", "R27", "R28"],
+    "L4": ["R12", "R15", "R19", "R20", "R26", "R29"],
     "L5": ["R13", "R18"],
     "L6": ["R23", "R24"],
 }
@@ -68,6 +68,9 @@ RULE_TITLES = {
     "R24": "Nessuna domanda aperta che blocca l'uso reale",
     "R25": "Ogni finale che chiede dati dichiara il nodo I che li legge, i prefissi del suo testo e i campi (slots)",
     "R26": "Ogni finale che chiede dati ha uno scenario di continuazione eseguibile",
+    "R28": "Ogni risposta conclusa dichiara se si può seguire (nodo I, prefissi del testo salvato nella cronologia e campi)",
+    "R29": "Ogni risposta che si può seguire ha uno scenario di seguito eseguibile",
+    "R27": "Ogni nodo ha il suo passo per la chat (o none), con codice, tipo e nomi it/en; ogni H ha il suo passo di attesa",
 }
 
 # Rules of the domain catalog (catalogo.md) and of the API cards (<id>.api.md).
@@ -154,6 +157,14 @@ def field_names(value, schemas: dict) -> set[str] | None:
         if isinstance(schema, dict):
             return {str(k) for k in schema}
     return None
+
+
+def item_fields(value, name: str) -> set[str] | None:
+    """Field names of the elements of the output field `name` of a signature, written as «[ { a: .., b: .. } ] | null»; None when the signature does not say."""
+    if not isinstance(value, dict) or not isinstance(value.get(name), str):
+        return None
+    inner = re.search(r"\{(.*)\}", value[name], re.S)
+    return set(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", inner.group(1))) if inner else None
 
 
 def mock_path(card: Path, tool: str) -> Path:
@@ -325,6 +336,9 @@ def lint(path: Path) -> tuple[Report, dict]:
     # R25 – the finals that ask the operator for data (rule C1: continuation of a request)
     check_input_requests(report, doc, nodes, edges, finals, details)
 
+    # R27 – the steps the chat shows (rule C3: the mechanism of the credit server)
+    check_steps(report, doc, nodes, scenarios)
+
     # R21 – descriptor: what the platform knows of the capability
     descriptor = doc.get("descriptor")
     if not isinstance(descriptor, dict):
@@ -342,6 +356,15 @@ def lint(path: Path) -> tuple[Report, dict]:
         for iid in as_list(descriptor.get("instruction_ids")):
             if not (path.parent / "instructions" / f"{iid}.instructions.md").exists():
                 report.add("R21", "descriptor", f"istruzione {iid} non trovata nel pacchetto")
+        # history_text: the finals whose text the conversation history keeps as it is written (a derogation about personal data); only a completed answer can be kept.
+        for fid in as_list(descriptor.get("history_text")):
+            final = finals.get(fid)
+            if final is None:
+                report.add("R21", "descriptor", f"history_text: {fid} non è uno stato finale")
+            elif final.get("state") != "completed" or final.get("error_code"):
+                report.add("R21", "descriptor", f"history_text: {fid} non è una risposta conclusa senza errore: un errore non è mai contesto")
+            elif isinstance(final.get("asks_input"), dict):
+                report.add("R21", "descriptor", f"history_text: {fid} è una domanda di dati: la piattaforma la salva già com'è scritta")
 
     # R11 – tools: signature, state of the real API and its reference
     everything = all_tools(doc)
@@ -386,6 +409,9 @@ def lint(path: Path) -> tuple[Report, dict]:
 
     # R26 – every request for data has a scenario in which the operator answers it
     check_continuation_scenarios(report, finals, scenarios)
+
+    # R28, R29 – the answers that can be followed (rule C4)
+    check_follow_ups(report, doc, nodes, finals, details, scenarios)
 
     # R12 – scenarios
     needed = {f"{nid}.{o}" for nid, n in nodes.items() for o in as_list(n.get("outcomes")) if isinstance(o, str)}
@@ -568,7 +594,7 @@ def sign(path: Path, signer: str) -> str:
 
 # Vocabulary of the executable scenarios (formalism §5.1): step → allowed keys.
 STEP_KEYS = {
-    "setup": {"capabilities", "history_table"},
+    "setup": {"capabilities", "history_table", "culture"},
     "model": {"agent", "replies"},
     "node": {"id", "results"},
     "mock": {"fail_next", "change", "vanish_after_calls"},
@@ -577,7 +603,7 @@ STEP_KEYS = {
     "expect": {
         "state", "outcome", "error_code", "error_code_present", "route_kind", "pending_kind", "version", "actions", "options",
         "text_contains", "text_not_contains", "text_starts_with", "writes", "model_calls", "node_calls", "node_goal",
-        "consumption_empty", "run_changed", "request_changed", "calls",
+        "consumption_empty", "run_changed", "request_changed", "calls", "steps", "model_input",
     },
 }
 EXPECT_STATES = {"pending", "completed", "cancelled", "expired", "failed"}
@@ -694,6 +720,144 @@ def check_continuation_scenarios(report: "Report", finals: dict, scenarios: list
             if s.get("executable") is False or turns < 2:
                 report.add("R26", f"scenarios/{s.get('id')}", "uno scenario di continuazione è eseguibile e ha almeno due turni dell'operatore")
 
+def _bare(text: str) -> str:
+    """A text without the markdown bars and the spaces at its sides: the header of a table starts with «| »."""
+    return str(text).strip().lstrip("|").strip()
+
+
+def check_follow_ups(report: "Report", doc: dict, nodes: dict, finals: dict, details: dict, scenarios: list) -> None:
+    """R28 and R29 (rule C4): a completed answer that the operator can follow up («e XYZ999?») names the I node that reads the follow-up, the beginning of its text (the platform recognizes the answer in the
+    history with it: the final is one of descriptor.history_text, so its text is kept) and the slots; a scenario shows the follow-up in two turns (covers.follow_up)."""
+    meta = doc.get("meta") or {}
+    descriptor = doc.get("descriptor") if isinstance(doc.get("descriptor"), dict) else {}
+    kept = set(as_list(descriptor.get("history_text")))
+    texts = [_bare(t) for t in all_strings(doc.get("texts"))]
+    schemas = doc.get("schemas") or {}
+    following: set[str] = set()
+    for fid, final in finals.items():
+        follow = final.get("follow_up")
+        where = f"finals/{fid}"
+        asks = isinstance(final.get("asks_input"), dict)
+        if follow is None:
+            if meta.get("follow_ups_declared") is True and final.get("state") == "completed" and not final.get("error_code") and not asks:
+                report.add("R28", where, "la risposta conclusa non dichiara se si può seguire: follow_up con nodo e prefissi, oppure follow_up: none (meta.follow_ups_declared)")
+            continue
+        if follow == "none":
+            continue
+        following.add(fid)
+        if final.get("state") != "completed" or final.get("error_code"):
+            report.add("R28", where, "solo una risposta conclusa senza errore si può seguire")
+        if asks:
+            report.add("R28", where, "una domanda di dati si continua già con asks_input (regola C1): follow_up è delle risposte")
+        if fid not in kept:
+            report.add("R28", where, "il testo della risposta deve stare nella cronologia perché la piattaforma la riconosca: il finale è tra descriptor.history_text")
+        node = nodes.get(follow.get("node"))
+        if node is None or node.get("type") != "I":
+            report.add("R28", where, f"follow_up.node: {follow.get('node')} non è un nodo I")
+            continue
+        for prefix in as_list(follow.get("prefixes")):
+            if not any(t.startswith(_bare(prefix)) for t in texts):
+                report.add("R28", where, f"il prefisso «{prefix}» non inizia nessun testo della sezione texts")
+        slots = slot_names(details.get(follow["node"]) or {})
+        if not slots:
+            report.add("R28", where, f"il nodo {follow['node']} non dichiara slots: i campi che la piattaforma mette insieme tra la richiesta precedente e il seguito")
+            continue
+        detail = details.get(follow["node"]) or {}
+        known = field_names(detail.get("model_output") or detail.get("output"), schemas)
+        for slot in slots:
+            if known is not None and slot not in known:
+                report.add("R28", where, f"slot {slot} non è un campo del contratto del modello del nodo {follow['node']}")
+
+    covered: dict[str, list] = {}
+    for s in scenarios:
+        for fid in as_list((s.get("covers") or {}).get("follow_up")):
+            covered.setdefault(fid, []).append(s)
+            if fid not in following:
+                report.add("R29", f"scenarios/{s.get('id')}", f"follow_up: {fid} non è una risposta che si può seguire (follow_up nel finale)")
+    for fid in sorted(following):
+        proving = covered.get(fid, [])
+        if not proving:
+            report.add("R29", f"finals/{fid}", "nessuno scenario prova il seguito (covers.follow_up)")
+            continue
+        for s in proving:
+            turns = sum(1 for step in as_list(s.get("run")) if isinstance(step, dict) and "operator" in step)
+            if s.get("executable") is False or turns < 2:
+                report.add("R29", f"scenarios/{s.get('id')}", "uno scenario di seguito è eseguibile e ha almeno due turni dell'operatore")
+
+
+STEP_CODE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+STEP_KINDS = {"agent", "tool", "check", "workflow"}
+WAITING_STEPS = ("approval", "operator-input")
+
+
+def has_names(value) -> bool:
+    """A name or text in both languages: { it: "...", en: "..." } with both not empty."""
+    return isinstance(value, dict) and all(isinstance(value.get(lang), str) and value.get(lang).strip() for lang in ("it", "en"))
+
+
+def check_steps(report: "Report", doc: dict, nodes: dict, scenarios: list) -> None:
+    """R27: the steps the chat shows (rule C3). Every node has an entry of the steps block (or «none» when it has no executor of its own): a stable code in kebab-case, a kind from the closed list
+    and the name in both languages, with the notes of its outcomes in both languages; every H has the waiting step of the platform (approval for an approval, operator-input for the others).
+    The expectations `steps` of the scenarios name only codes the card declares."""
+    block = doc.get("steps")
+    if not isinstance(block, dict):
+        report.add("R27", "steps", "manca il blocco steps: i passi che la chat mostra (codice, tipo e nomi it/en di ogni nodo, passi di attesa)")
+        return
+
+    waiting = block.get("waiting") or {}
+    needed = {"approval" if n.get("kind") == "approval" else "operator-input" for n in nodes.values() if n.get("type") == "H"}
+    for code in sorted(needed):
+        if not has_names(waiting.get(code)):
+            report.add("R27", f"steps/waiting/{code}", "il passo di attesa non ha il nome in italiano e in inglese")
+    for code in waiting:
+        if code not in WAITING_STEPS:
+            report.add("R27", f"steps/waiting/{code}", f"passo di attesa sconosciuto: solo {', '.join(WAITING_STEPS)}")
+        elif code not in needed:
+            report.add("R27", f"steps/waiting/{code}", "nessun nodo H aspetta a questo passo")
+
+    entries = block.get("nodes") or {}
+    codes: dict[str, str] = {}
+    for nid, node in nodes.items():
+        entry = entries.get(nid)
+        where = f"steps/nodes/{nid}"
+        if entry is None:
+            report.add("R27", where, "il nodo non ha un passo: dichiaralo oppure scrivi none se non ha un executor suo")
+            continue
+        if entry == "none":
+            continue
+        if not isinstance(entry, dict):
+            report.add("R27", where, "un passo è un oggetto { code, kind, name, notes } oppure none")
+            continue
+        code = str(entry.get("code", ""))
+        if not STEP_CODE.match(code):
+            report.add("R27", where, f"codice «{code}» non valido: minuscole e trattini, per esempio intake")
+        elif code in codes:
+            report.add("R27", where, f"codice «{code}» già usato dal nodo {codes[code]}: un passo ha un codice solo")
+        else:
+            codes[code] = nid
+        if entry.get("kind") not in STEP_KINDS:
+            report.add("R27", where, f"tipo «{entry.get('kind')}» non è tra {', '.join(sorted(STEP_KINDS))}")
+        if not has_names(entry.get("name")):
+            report.add("R27", where, "il nome non è in italiano e in inglese")
+        notes = entry.get("notes") or {}
+        for key, note in notes.items():
+            if not has_names(note):
+                report.add("R27", f"{where}/notes/{key}", "la nota dell'esito non è in italiano e in inglese")
+        missing = [o for o in as_list(node.get("outcomes")) if isinstance(o, str) and o not in notes]
+        if missing:
+            report.add("R27", where, f"esiti senza nota: {', '.join(missing)} (il passo mostra l'esito del nodo)", warning=True)
+    for nid in entries:
+        if nid not in nodes:
+            report.add("R27", f"steps/nodes/{nid}", "passo di un nodo che non esiste")
+
+    declared = set(codes) | set(waiting)
+    for s in scenarios:
+        for step in as_list(s.get("run")):
+            expect = step.get("expect") if isinstance(step, dict) else None
+            for code in as_list(((expect or {}).get("steps") or {}).get("codes")):
+                if code not in declared:
+                    report.add("R27", f"scenarios/{s.get('id')}", f"expect.steps.codes cita «{code}», che il blocco steps non dichiara")
+
 
 def check_violated_constraints(report: "Report", doc: dict, scenarios: list) -> None:
     """R20: a constraint is proved only by a scenario where the input breaks it (for example the R node proposes what is forbidden) and the code must stop it."""
@@ -807,6 +971,14 @@ def check_executable_scenarios(report: "Report", doc: dict, nodes: dict, scenari
                 for agent in (body.get("model_calls") or {}):
                     if agent not in agents:
                         report.add("R19", at, f"model_calls: agente {agent} sconosciuto")
+                if "model_input" in body:
+                    mi = body["model_input"] if isinstance(body["model_input"], dict) else {}
+                    if mi.get("agent") not in agents:
+                        report.add("R19", at, f"model_input: agente {mi.get('agent')} sconosciuto")
+                    if not (isinstance(mi.get("call"), int) and mi["call"] >= 1):
+                        report.add("R19", at, "model_input: call è un numero da 1 in su")
+                    if not (mi.get("contains") or mi.get("not_contains")):
+                        report.add("R19", at, "model_input: contains o not_contains")
                 for nid in (body.get("node_calls") or {}):
                     if nid not in reasoning_nodes:
                         report.add("R19", at, f"node_calls: {nid} non è un nodo R")
@@ -887,6 +1059,25 @@ def check_mocks(report: "Report", path: Path, doc: dict) -> None:
         if mock.get("tool") != name:
             report.add("R22", where, f"tool: {mock.get('tool')} diverso dal nome del file")
         keys = mock.get("key") if isinstance(mock.get("key"), list) else [mock.get("key")]
+        each = mock.get("each")
+        item_names: set[str] | None = None
+        if each is not None:
+            # Read by list (formalism §5.2): one input field carries the list, the answer has one element for each value.
+            if len(keys) != 1:
+                report.add("R22", where, "each: la chiave è un solo campo d'ingresso, quello che porta l'elenco")
+            into = each.get("into") if isinstance(each, dict) else None
+            if outputs is not None and into not in outputs:
+                report.add("R22", where, f"each/into: {into} non è un campo d'uscita")
+            item_names = item_fields(tool.get("out"), into) if into else None
+            if item_names is None:
+                report.add("R22", where, f"each: l'uscita {into} non dichiara i campi degli elementi, nella forma «[ {{ campo: tipo, .. }} ] | null»")
+            item_key = each.get("item_key") if isinstance(each, dict) else None
+            if item_key and item_names is not None and item_key not in item_names:
+                report.add("R22", where, f"each/item_key: {item_key} non è un campo degli elementi")
+        else:
+            for key_name in ("whole", "omit", "common"):
+                if key_name in mock:
+                    report.add("R22", where, f"{key_name} vale solo con each (lettura per elenco)")
         for key_field in keys:
             if key_field not in inputs:
                 report.add("R22", where, f"key: {key_field} non è un campo d'ingresso")
@@ -906,6 +1097,13 @@ def check_mocks(report: "Report", path: Path, doc: dict) -> None:
                 if key in mock:
                     report.add("R22", where, f"una lettura non ha {key}")
         missing = mock.get("missing")
+        if each is not None:
+            if "missing" in mock:
+                report.add("R22", where, "con each la risposta per un valore senza voce è each.missing, l'elemento")
+            element_missing = each.get("missing") if isinstance(each, dict) else None
+            if isinstance(element_missing, dict) and item_names is not None:
+                for extra in sorted(set(element_missing) - item_names):
+                    report.add("R22", where, f"each/missing: {extra} non è un campo degli elementi")
         if isinstance(missing, dict):
             for placeholder in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", json.dumps(missing, ensure_ascii=False)):
                 if placeholder not in inputs:
@@ -920,8 +1118,15 @@ def check_mocks(report: "Report", path: Path, doc: dict) -> None:
         if outputs is not None:
             for extra in sorted(computed - outputs):
                 report.add("R22", where, f"computed: {extra} non è un campo d'uscita")
+        if each is not None:
+            for label, answer in (mock.get("whole") or {}).items():
+                fields_ok(answer, f"whole/{label}")
+            if isinstance(mock.get("common"), dict):
+                fields_ok(mock["common"], "common")
+                if isinstance(each, dict) and each.get("into") in mock["common"]:
+                    report.add("R22", where, "common non porta l'elenco degli elementi: lo compone il motore")
         for key, answer in (mock.get("answers") or {}).items():
-            fields_ok(answer, f"answers/{key}")
+            fields_ok(answer, f"answers/{key}", item_names if each is not None else outputs)
             if isinstance(answer, dict) and computed & set(answer):
                 report.add("R22", where, f"answers/{key}: {sorted(computed & set(answer))} è calcolato, non va scritto")
         for check in as_list(mock.get("checks")):
@@ -1201,6 +1406,14 @@ def export_manual_guide(path: Path) -> str:
             out.append(f"| `{answer_key}` | {cell(summarize_mock_value(value))} |")
         if "missing" in mock:
             out.append(f"| (chiave assente) | {cell(summarize_mock_value(mock['missing']))} |")
+        if isinstance(mock.get("each"), dict):
+            # Read by list: the answer has one element for each code; some codes change the whole answer or give no element.
+            if isinstance(mock["each"].get("missing"), dict):
+                out.append(f"| (codice senza voce) | {cell(summarize_mock_value(mock['each']['missing']))} |")
+            for code, whole in (mock.get("whole") or {}).items():
+                out.append(f"| `{code}` (risposta intera) | {cell(summarize_mock_value(whole))} |")
+            for code in as_list(mock.get("omit")):
+                out.append(f"| `{code}` | la fonte non dà l'elemento di questo codice |")
         out.append("")
     match = re.search(r"^##\s+\d+\.\s+Dati dimostrativi\s*\n(.*?)(?=^##\s)", text, re.S | re.M)
     if match:

@@ -140,6 +140,18 @@ class SchedaLintTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.sign(self.replace("- { from: D2, outcome: ActivePlan, to: END, final: NotRemindable }\n", ""))
 
+    def test_an_h_node_without_its_waiting_step_is_found(self) -> None:
+        report = self.lint(self.replace('  approval: { it: "Conferma del sollecito", en: "Confirmation of the reminder" }\n', ""))
+        self.assertTrue(any(f.rule == "R27" and f.where == "steps/waiting/approval" for f in report.findings))
+
+    def test_a_waiting_step_no_node_waits_at_is_found(self) -> None:
+        report = self.lint(self.replace("waiting:\n", "waiting:\n  magic: { it: \"x\", en: \"y\" }\n"))
+        self.assertTrue(any(f.rule == "R27" and f.where == "steps/waiting/magic" for f in report.findings))
+
+    def test_a_node_declared_none_is_not_found(self) -> None:
+        self.assertIn("  D4: none", self.text)
+        self.assertFalse(any(f.rule == "R27" and f.where == "steps/nodes/D4" for f in self.lint(self.text).findings))
+
     def test_a_reference_to_a_missing_instruction_file_is_found(self) -> None:
         (self.folder / "instructions" / "netacredit-solleciti-intake.instructions.md").unlink()
         report = self.lint(self.text)
@@ -439,19 +451,12 @@ class StatelessReadOnlyCardTests(unittest.TestCase):
         self.assertEqual(scheda_lint.reached_level(report), "L5")
 
     def test_a_card_that_declares_its_input_requests_needs_every_final_to_say_it(self) -> None:
-        declared = self.text.replace("version: 0.2\n", "version: 0.2\ninput_requests_declared: true\n", 1)
-        self.assertNotEqual(declared, self.text)
-        report = self.lint(declared)
-        missing = [f.where for f in report.findings if f.rule == "R25" and not f.warning]
-        self.assertIn("finals/Reconciled", missing)
-        self.assertNotIn("finals/AskReference", missing)
-
-        complete = re.sub(r"^(- \{ id: \w+, +wrote: .*?) \}$", r"\1, asks_input: none }", declared, flags=re.M)
-        complete = complete.replace("asks_input: { node: I1, prefixes: [\"Per cercare i riscontri indicami\", \"To look for the reconciliations I need\"] }, asks_input: none }", "asks_input: { node: I1, prefixes: [\"Per cercare i riscontri indicami\", \"To look for the reconciliations I need\"] } }")
-        report = self.lint(complete)
-        self.assertFalse(report.failed("R25"), [f.message for f in report.findings if f.rule == "R25"])
-        self.assertFalse(report.failed("SCHEMA"))
-
+        self.assertIn("input_requests_declared: true", self.text)
+        report = self.lint(self.text.replace(", asks_input: none }", " }", 1))
+        errors = [f.where for f in report.findings if f.rule == "R25" and not f.warning]
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("finals/"))
+        self.assertFalse(self.lint(self.text).failed("R25"))
     def test_a_final_that_asks_for_data_names_an_i_node(self) -> None:
         report = self.lint(self.text.replace("asks_input: { node: I1,", "asks_input: { node: D1,", 1))
         self.assertTrue(report.failed("R25"))
@@ -471,13 +476,13 @@ class StatelessReadOnlyCardTests(unittest.TestCase):
         report = self.lint(self.text.replace("slots: [section, year, number]", "slots: [section, year, day]", 1))
         self.assertTrue(report.failed("R25"))
 
-    def test_a_final_that_an_asking_outcome_reaches_without_asks_input_is_a_warning(self) -> None:
-        text = re.sub(r', asks_input: \{ node: I1, prefixes: \[[^\]]*\] \} \}', " }", self.text, count=1)
+    def test_a_final_that_an_asking_outcome_reaches_without_asks_input_is_a_warning_on_a_card_that_does_not_declare(self) -> None:
+        text = self.text.replace("input_requests_declared: true\n", "", 1)
+        text = re.sub(r', asks_input: \{ node: I1, prefixes: \[[^\]]*\] \}', "", text, count=1)
         self.assertNotEqual(text, self.text)
         report = self.lint(re.sub(r", continuation: \[AskReference\]", "", text))
         self.assertTrue(any(f.rule == "R25" and f.warning and f.where == "finals/AskReference" for f in report.findings))
         self.assertFalse(report.failed("R25"))
-
     def test_a_final_that_asks_for_data_without_a_continuation_scenario_is_found(self) -> None:
         text = re.sub(r", continuation: \[AskReference\]", "", self.text)
         self.assertNotEqual(text, self.text)
@@ -517,6 +522,239 @@ class StatelessReadOnlyCardTests(unittest.TestCase):
     def test_a_final_with_a_run_state_outside_the_vocabulary_is_found(self) -> None:
         report = self.lint(self.text.replace("state: failed,    error_code: reconciliation-unavailable", "state: broken,    error_code: reconciliation-unavailable", 1))
         self.assertTrue(report.failed("R10"))
+
+    def test_a_card_without_the_steps_block_is_found(self) -> None:
+        text = re.sub(r"```yaml scheda:steps\r?\n.*?```", "", self.text, flags=re.S)
+        report = self.lint(text)
+        self.assertTrue(report.failed("R27"))
+        self.assertEqual(scheda_lint.reached_level(report), "L2")
+
+    def test_a_node_without_its_step_is_found(self) -> None:
+        text = re.sub(r"\n  D3:\n    code: answer\n.*?\n(?=```)", "\n", self.text, count=1, flags=re.S)
+        self.assertNotEqual(text, self.text)
+        self.assertTrue(any(f.rule == "R27" and f.where == "steps/nodes/D3" for f in self.lint(text).findings))
+
+    def test_two_nodes_with_the_same_step_code_are_found(self) -> None:
+        report = self.lint(self.text.replace("    code: lookup\n", "    code: check\n", 1))
+        self.assertTrue(any(f.rule == "R27" and "già usato" in f.message for f in report.findings))
+
+    def test_a_step_code_that_is_not_kebab_case_is_found(self) -> None:
+        report = self.lint(self.text.replace("    code: intake\n", "    code: Intake_Step\n", 1))
+        self.assertTrue(any(f.rule == "R27" and "non valido" in f.message for f in report.findings))
+
+    def test_a_step_kind_outside_the_closed_list_is_found(self) -> None:
+        report = self.lint(self.text.replace("    kind: tool\n    name: { it: \"Ricerca dei riscontri\"", "    kind: magic\n    name: { it: \"Ricerca dei riscontri\"", 1))
+        self.assertTrue(any(f.rule == "R27" and "tipo" in f.message for f in report.findings))
+
+    def test_a_step_name_without_the_english_text_is_found(self) -> None:
+        report = self.lint(self.text.replace('name: { it: "Ricerca dei riscontri", en: "Searching the reconciliations" }', 'name: { it: "Ricerca dei riscontri" }', 1))
+        self.assertTrue(any(f.rule == "R27" and "italiano e in inglese" in f.message for f in report.findings))
+
+    def test_a_step_expectation_with_an_undeclared_code_is_found(self) -> None:
+        report = self.lint(self.text.replace("steps: { codes: [intake, check, lookup, answer] }", "steps: { codes: [intake, magic] }", 1))
+        self.assertTrue(any(f.rule == "R27" and "magic" in f.message for f in report.findings))
+
+    def test_a_node_that_has_no_executor_declares_none_and_an_outcome_without_a_note_is_a_warning(self) -> None:
+        report = self.lint(self.text.replace("      Unreadable: { it: \"risposta del modello non leggibile\", en: \"answer of the model not readable\" }\n", "", 1))
+        self.assertFalse(report.failed("R27"))
+        self.assertTrue(any(f.rule == "R27" and f.warning and "Unreadable" in f.message for f in report.findings))
+
+
+class ReadByListCardTests(unittest.TestCase):
+    """The Soggetti card reads by list: one call carries up to 10 subject codes and the answer has one element for each (formalism §5.2)."""
+
+    CARD = Path(__file__).parents[1] / "Schede" / "Soggetti" / "Soggetti.scheda.md"
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.folder = self.root / "Schede" / "Soggetti"
+        shutil.copytree(self.CARD.parent / "instructions", self.folder / "instructions")
+        shutil.copytree(self.CARD.parent / "mock", self.folder / "mock")
+        shutil.copytree(CATALOG, self.root / "Cataloghi" / "credito")
+        self.text = self.CARD.read_text(encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def lint(self, mock_change: tuple[str, str, str] | None = None) -> scheda_lint.Report:
+        if mock_change:
+            file = self.folder / "mock" / f"{mock_change[0]}.mock.yaml"
+            content = file.read_text(encoding="utf-8")
+            self.assertIn(mock_change[1], content, "the mock changed: update the test")
+            file.write_text(content.replace(mock_change[1], mock_change[2], 1), encoding="utf-8")
+        path = self.folder / "prova.scheda.md"
+        path.write_text(self.text, encoding="utf-8")
+        report, _ = scheda_lint.lint(path)
+        return report
+
+    def findings(self, report: scheda_lint.Report, rule: str) -> list[str]:
+        return [f.message for f in report.findings if f.rule == rule and not f.warning]
+
+    def test_the_card_reaches_l4_with_no_error_below(self) -> None:
+        report = self.lint()
+        self.assertEqual(scheda_lint.reached_level(report), "L4")
+        self.assertEqual([f for f in report.findings if not f.warning and f.rule not in ("R13", "R18", "R23", "R24")], [])
+
+    def test_the_list_of_the_answer_must_be_an_output_field(self) -> None:
+        report = self.lint(("subject_reminders.find", "into: items", "into: elements"))
+        self.assertTrue(any("each/into" in m for m in self.findings(report, "R22")))
+
+    def test_the_key_of_the_element_must_be_a_field_of_the_element(self) -> None:
+        report = self.lint(("subject_reminders.find", "item_key: subjectCode", "item_key: code"))
+        self.assertTrue(any("each/item_key" in m for m in self.findings(report, "R22")))
+
+    def test_an_element_of_an_answer_with_a_field_the_signature_does_not_have_is_found(self) -> None:
+        report = self.lint(("subject_reminders.find", 'ABC123: { exists: true, reminded: true, description: "Alfa Meccanica S.p.A.", note: null }', 'ABC123: { exists: true, reminded: true, name: "Alfa", note: null }'))
+        self.assertTrue(any("answers/ABC123" in m and "name" in m for m in self.findings(report, "R22")))
+
+    def test_the_element_for_a_code_without_an_entry_is_checked_like_the_others(self) -> None:
+        report = self.lint(("subject_payment_promises.find", "missing: { exists: true, hasRecord: false, note: null }", "missing: { exists: true, count: 0, note: null }"))
+        self.assertTrue(any("each/missing" in m and "count" in m for m in self.findings(report, "R22")))
+
+    def test_an_answer_for_the_whole_call_has_only_output_fields(self) -> None:
+        report = self.lint(("subject_repayment_plans.find", "ZZ-404: { status: NothingFound, items: null }", "ZZ-404: { status: NothingFound, rows: null }"))
+        self.assertTrue(any("whole/ZZ-404" in m for m in self.findings(report, "R22")))
+
+    def test_the_list_of_the_elements_is_never_written_in_common(self) -> None:
+        report = self.lint(("subject_reminders.find", "common: { status: Found }", "common: { status: Found, items: [] }"))
+        self.assertTrue(any("common non porta l'elenco" in m for m in self.findings(report, "R22")))
+
+    def test_whole_omit_and_common_need_each(self) -> None:
+        without_each = "each:\n  into: items\n  item_key: subjectCode\n  missing: { exists: true, reminded: false, description: null, note: null }\n"
+        report = self.lint(("subject_reminders.find", without_each, ""))
+        self.assertTrue(any("vale solo con each" in m for m in self.findings(report, "R22")))
+
+    def test_the_key_of_a_read_by_list_is_one_input_field(self) -> None:
+        report = self.lint(("subject_reminders.find", "key: subjectCodes", "key: [subjectCodes, other]"))
+        self.assertTrue(report.failed("R22"))
+
+    def test_the_input_of_a_model_can_be_checked_in_a_scenario(self) -> None:
+        self.assertIn("model_input: { agent: netacredit-soggetti-intake, call: 2", self.text)
+        self.assertEqual([f for f in self.lint().findings if f.rule == "R19" and not f.warning], [])
+        self.text = self.text.replace("model_input: { agent: netacredit-soggetti-intake, call: 2", "model_input: { agent: unknown-agent, call: 0", 1)
+        messages = [f.message for f in self.lint().findings if f.rule == "R19" and not f.warning]
+        self.assertTrue(any("agente unknown-agent sconosciuto" in m for m in messages))
+        self.assertTrue(any("call è un numero da 1 in su" in m for m in messages))
+
+    def test_a_scenario_can_choose_the_culture_of_the_user(self) -> None:
+        self.assertIn("setup: { culture: en-US }", self.text)
+        self.text = self.text.replace("setup: { culture: en-US }", "setup: { language: en-US }")
+        report = self.lint()
+        self.assertTrue(any("language" in f.message for f in report.findings if f.rule == "R19" and not f.warning))
+
+
+class HistoryTextDescriptorTests(unittest.TestCase):
+    """descriptor.history_text: the finals whose text the history keeps as written."""
+
+    CARD = Path(__file__).parents[1] / "Schede" / "Soggetti" / "Soggetti.scheda.md"
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.folder = self.root / "Schede" / "Soggetti"
+        shutil.copytree(self.CARD.parent / "instructions", self.folder / "instructions")
+        shutil.copytree(self.CARD.parent / "mock", self.folder / "mock")
+        shutil.copytree(CATALOG, self.root / "Cataloghi" / "credito")
+        self.text = self.CARD.read_text(encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def messages(self, history_text: str) -> list[str]:
+        self.assertIn("history_text: [RemindersListed, RemindersNone, PlansTable, PlansNoneFound]", self.text)
+        text = self.text.replace("history_text: [RemindersListed, RemindersNone, PlansTable, PlansNoneFound]", f"history_text: {history_text}", 1)
+        path = self.folder / "prova.scheda.md"
+        path.write_text(text, encoding="utf-8")
+        report, _ = scheda_lint.lint(path)
+        return [f.message for f in report.findings if f.rule == "R21" and not f.warning]
+
+    def test_the_card_keeps_the_text_of_its_four_answers_and_the_lint_accepts_it(self) -> None:
+        self.assertEqual(self.messages("[RemindersListed, RemindersNone, PlansTable, PlansNoneFound]"), [])
+
+    def test_a_final_that_does_not_exist_is_found(self) -> None:
+        self.assertTrue(any("Nope" in m for m in self.messages("[Nope]")))
+
+    def test_an_answer_with_an_error_is_never_kept(self) -> None:
+        self.assertTrue(any("RemindersUnavailable" in m and "errore" in m for m in self.messages("[RemindersUnavailable]")))
+
+    def test_a_question_for_data_is_already_kept_by_the_platform(self) -> None:
+        self.assertTrue(any("AskCodes" in m and "domanda di dati" in m for m in self.messages("[AskCodes]")))
+
+
+class FollowUpCardTests(unittest.TestCase):
+    """R28 and R29 (rule C4): the answers of the Soggetti card the operator can follow up, and the scenarios that show it."""
+
+    CARD = Path(__file__).parents[1] / "Schede" / "Soggetti" / "Soggetti.scheda.md"
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.folder = self.root / "Schede" / "Soggetti"
+        shutil.copytree(self.CARD.parent / "instructions", self.folder / "instructions")
+        shutil.copytree(self.CARD.parent / "mock", self.folder / "mock")
+        shutil.copytree(CATALOG, self.root / "Cataloghi" / "credito")
+        self.text = self.CARD.read_text(encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def replace(self, old: str, new: str) -> None:
+        self.assertEqual(self.text.count(old), 1, f"anchor of the test: {old[:50]!r}")
+        self.text = self.text.replace(old, new, 1)
+
+    def edit_final(self, final: str, change) -> None:
+        pattern = re.compile(rf"^- \{{ id: {final},.*$", re.M)
+        found = pattern.search(self.text)
+        self.assertIsNotNone(found, final)
+        self.text = self.text[: found.start()] + change(found.group(0)) + self.text[found.end() :]
+
+    def findings(self, rule: str) -> list[str]:
+        path = self.folder / "prova.scheda.md"
+        path.write_text(self.text, encoding="utf-8")
+        report, _ = scheda_lint.lint(path)
+        return [f"{f.where}: {f.message}" for f in report.findings if f.rule == rule and not f.warning]
+
+    def test_the_card_declares_every_answer_and_proves_every_follow_up(self) -> None:
+        self.assertEqual(self.findings("R28"), [])
+        self.assertEqual(self.findings("R29"), [])
+
+    def test_a_completed_answer_with_no_declaration_is_found_when_the_card_declares_the_follow_ups(self) -> None:
+        self.edit_final("PlansNoneFound", lambda line: re.sub(r", follow_up: \{.*\} \}$", " }", line))
+        self.assertTrue(any("finals/PlansNoneFound" in m and "non dichiara" in m for m in self.findings("R28")))
+        self.replace("follow_ups_declared: true", "follow_ups_declared: false")
+        self.assertEqual(self.findings("R28"), [])
+
+    def test_the_text_of_the_answer_must_be_in_the_history(self) -> None:
+        self.replace("history_text: [RemindersListed, ", "history_text: [")
+        self.assertTrue(any("RemindersListed" in m and "history_text" in m for m in self.findings("R28")))
+
+    def test_the_node_that_reads_the_follow_up_is_an_i_node(self) -> None:
+        self.replace('follow_up: { node: I1, prefixes: ["Sono state individuate', 'follow_up: { node: D1, prefixes: ["Sono state individuate')
+        self.assertTrue(any("D1 non è un nodo I" in m for m in self.findings("R28")))
+
+    def test_a_prefix_must_begin_a_text_of_the_card(self) -> None:
+        self.replace('prefixes: ["Sono state individuate azioni di sollecito"', 'prefixes: ["Sono state invenzione"')
+        self.assertTrue(any("«Sono state invenzione»" in m for m in self.findings("R28")))
+
+    def test_an_answer_with_an_error_cannot_be_followed(self) -> None:
+        self.edit_final("RemindersUnavailable", lambda line: re.sub(r"\s\}$", ', follow_up: { node: I1, prefixes: ["x"] } }', line))
+        self.assertTrue(any("RemindersUnavailable" in m and "conclusa senza errore" in m for m in self.findings("R28")))
+
+    def test_a_question_for_data_is_continued_by_asks_input_not_by_follow_up(self) -> None:
+        self.edit_final("AskCodes", lambda line: re.sub(r"\s\}$", ', follow_up: { node: I1, prefixes: ["x"] } }', line))
+        self.assertTrue(any("AskCodes" in m and "asks_input" in m for m in self.findings("R28")))
+
+    def test_a_follow_up_with_no_scenario_is_found(self) -> None:
+        self.replace(", rules: [B18, B17], follow_up: [RemindersListed] }", ", rules: [B18, B17] }")
+        self.assertTrue(any("finals/RemindersListed" in m and "nessuno scenario" in m for m in self.findings("R29")))
+
+    def test_a_scenario_of_a_follow_up_has_two_turns_of_the_operator(self) -> None:
+        first = re.search(r"^  covers: \{ ", self.text, re.M)
+        self.assertIsNotNone(first)
+        self.text = self.text[: first.end()] + "follow_up: [PlansTable], " + self.text[first.end() :]
+        self.assertTrue(any("almeno due turni" in m for m in self.findings("R29")))
+
+    def test_a_scenario_cannot_prove_the_follow_up_of_an_answer_that_is_not_followed(self) -> None:
+        self.edit_final("PlansNoneFound", lambda line: re.sub(r", follow_up: \{.*\} \}$", ", follow_up: none }", line))
+        self.assertTrue(any("PlansNoneFound non è una risposta che si può seguire" in m for m in self.findings("R29")))
 
 
 if __name__ == "__main__":

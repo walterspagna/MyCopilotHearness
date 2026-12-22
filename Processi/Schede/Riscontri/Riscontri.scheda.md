@@ -1,22 +1,24 @@
 # Scheda di capability – Riscontri di un documento (NetaCredit_Agent)
 
-> Livello **L4**, versione 0.2 **firmata da Walter Spagna il 18/12/2026** (la 0.1 era firmata il 17/12/2026; la 0.2 aggiunge la continuazione di una richiesta di parti, regola C1 del formalismo §3.2.2: `asks_input`, `slots`, regola B10, scenari S20-S23): seconda scheda del metodo, ricavata dal comportamento della capability `CreditRiscontriAgent` di `Agents/CreditAgentRefactor` (workflow `riscontri`, operazione OP0009, ADR 0009 e 0014) per provare il formalismo su una capability **di sola lettura e senza attese dell'operatore**, diversa da Gestione solleciti. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
+> Livello **L5**, versione 0.4 **da rifirmare** (la 0.4 dichiara con `follow_up: none` che nessuna risposta di Riscontri si segue con una richiesta breve, regola comune C4 del formalismo §3.2.2: comportamento invariato; la 0.3 era firmata il 19/12/2026 e portava i due meccanismi standard del CreditAgent, cultura dell'utente e passi della chat, regole comuni C2 e C3; la 0.2 (firmata il 18/12/2026) aggiungeva la continuazione di una richiesta di parti, regola C1 del formalismo §3.2.2: `asks_input`, `slots`, regola B10, scenari S20-S23): seconda scheda del metodo, ricavata dal comportamento della capability `CreditRiscontriAgent` di `Agents/CreditAgentRefactor` (workflow `riscontri`, operazione OP0009, ADR 0009 e 0014) per provare il formalismo su una capability **di sola lettura e senza attese dell'operatore**, diversa da Gestione solleciti. Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
 
 ```yaml scheda:meta
 capability: CreditRiscontriAgent
 agent: NetaCredit_Agent
 workflow_id: riscontri
 workflow_version: 1
-version: 0.2
-date: 2026-12-18
+version: 0.4
+date: 2026-12-20
 status: "pronta"
 level: L5
 source: retroattiva, dal comportamento di CreditAgentRefactor
 domain_catalog: ../../Cataloghi/credito/catalogo.md
+input_requests_declared: true
+follow_ups_declared: true
 signed_by: "Walter Spagna"
-signed_at: "2026-12-18"
-signed_version: "0.2"
-signed_hash: "f32d3ac320ff5aa3"
+signed_at: "2026-12-21"
+signed_version: "0.4"
+signed_hash: "4381d75d4a4bc293"
 ```
 
 ## 1. Obiettivo (L0, sintesi)
@@ -33,13 +35,13 @@ Questa scheda descrive **solo la capability**. Ciò che segue è della piattafor
 |---|---|
 | Aggancio della capability: descrittore, modulo trovato all'avvio | `Capabilities/CapabilityContracts.cs` |
 | Ingresso del turno e dispatcher (capability abilitate, classificatore, scelta esplicita «Riscontri documento: …», passaggio ad Analytics) | `NetaCreditTurnHandler`, `NetaCreditDispatcher` |
-| Superficie MCP (`netacredit_get_answer`), risultato standard, registro dei consumi, resoconto dei passi e suo allegato | `Mcp/`, `Contracts/`, `Steps/` |
+| Superficie MCP (`netacredit_get_answer`), risultato standard, registro dei consumi, passi della chat (`workflowSteps`, recorder e catalogo) | `Mcp/`, `Contracts/`, `Steps/` |
 | Strumenti di dominio: il client, lo strumento finto generico e gli adattatori delle API vere | `DomainTools/` |
 
 **Cosa fa la capability oltre al grafo:**
 - **Nessun run in attesa.** Il grafo non ha nodi H: ogni richiesta è una risposta sola, non si salva nessun run né checkpoint, `AnswerAsync` non viene mai chiamato per questa capability (nessun run suo è mai in attesa) e il motore dei run non si registra. Il `workflow_id` serve solo per il tipo di rotta (`workflow:riscontri`) e per l'identità nel descrittore. Il grafo si può realizzare come workflow MAF eseguito in-process o come sequenza di passi nel codice: lo decide lo sviluppo.
 - **Le domande di chiarimento non sono attese.** Quando il riferimento manca o è ambiguo la risposta è una domanda in chiaro e il run è **concluso** (`completed`): la risposta dell'operatore arriva come richiesta nuova, e il passo I1 legge l'ultimo messaggio dell'assistente nella cronologia (per esempio «il secondo» dopo l'elenco dei documenti).
-- **Ogni risposta porta il resoconto dei passi** (`Steps/`): i passi eseguiti nella richiesta, con l'allegato del contratto con il portale (`test-hooks.portal_contract`), quando il run non è fallito.
+- **Ogni risposta porta i passi della chat** (`workflowSteps`, regola comune C3, blocco `steps` §7.1): i passi che i nodi hanno eseguito nella richiesta, scritti dal meccanismo standard di `AI.Framework.Agents.Workflows.Tracing` come fa il CreditAgent; nessun allegato di testo. Contratto con il portale: `test-hooks.portal_contract`.
 - **Id del run.** Ogni risposta ha un `runId` nuovo (GUID senza trattini); `routeKind` è `workflow:riscontri`.
 - **Tempo massimo.** L'intera richiesta ha un tempo massimo (§10): oltre, `workflow-timeout`. Un annullamento della richiesta da parte del chiamante non è un timeout: si propaga.
 
@@ -142,13 +144,13 @@ Legenda: rettangolo D o I, ovale stato finale. Un solo passo con modello (I1); n
 ### 3.5 Stati finali
 
 ```yaml scheda:finals
-- { id: Reconciled,        wrote: "no", state: completed, error_code: null, text: "Riscontri del documento {riferimento}: {n}. + un blocco per riscontro (§11 format)" }
-- { id: NotReconciled,     wrote: "no", state: completed, error_code: null, text: "Documento {riferimento} non riscontrato" }
+- { id: Reconciled,        wrote: "no", state: completed, error_code: null, text: "Riscontri del documento {riferimento}: {n}. + un blocco per riscontro (§11 format)", asks_input: none, follow_up: none }
+- { id: NotReconciled,     wrote: "no", state: completed, error_code: null, text: "Documento {riferimento} non riscontrato", asks_input: none, follow_up: none }
 - { id: AskReference,      wrote: "no", state: completed, error_code: null, text: "Per cercare i riscontri indicami sezionale, anno (4 cifre) e numero del documento. Da indicare o correggere: {parti}.", asks_input: { node: I1, prefixes: ["Per cercare i riscontri indicami", "To look for the reconciliations I need"] } }
-- { id: AskDisambiguation, wrote: "no", state: completed, error_code: null, text: "Per {soggetto} ho trovato piu documenti: {riferimenti}. Differiscono per: {parti}. Indicami quale ti interessa." }
-- { id: SourceUnavailable, wrote: "no", state: failed,    error_code: reconciliation-unavailable, text: "Il servizio dei riscontri non e disponibile al momento. Riprova piu tardi." }
-- { id: DataIncomplete,    wrote: "no", state: failed,    error_code: reconciliation-incomplete, text: "I dati dei riscontri sono incompleti: non posso mostrare l'elenco." }
-- { id: Failed,            wrote: "no", state: failed,    error_code: workflow-failed, text: "CreditRiscontriAgent workflow non disponibile al momento." }
+- { id: AskDisambiguation, wrote: "no", state: completed, error_code: null, text: "Per {soggetto} ho trovato piu documenti: {riferimenti}. Differiscono per: {parti}. Indicami quale ti interessa.", asks_input: none, follow_up: none }
+- { id: SourceUnavailable, wrote: "no", state: failed,    error_code: reconciliation-unavailable, text: "Il servizio dei riscontri non e disponibile al momento. Riprova piu tardi.", asks_input: none }
+- { id: DataIncomplete,    wrote: "no", state: failed,    error_code: reconciliation-incomplete, text: "I dati dei riscontri sono incompleti: non posso mostrare l'elenco.", asks_input: none }
+- { id: Failed,            wrote: "no", state: failed,    error_code: workflow-failed, text: "CreditRiscontriAgent workflow non disponibile al momento.", asks_input: none }
 ```
 
 `AskReference` **chiede dati all'operatore** (`asks_input`, formalismo §3.2.2): la piattaforma ne riconosce il testo dall'inizio (i prefissi, uno per lingua) e, se la risposta successiva dà solo alcune parti, il codice la unisce alla richiesta precedente leggendola con il nodo I1 (regola B10). `AskDisambiguation` chiede di scegliere un documento e non è una richiesta di parti: l'operatore risponde con una richiesta nuova (§2).
@@ -280,6 +282,47 @@ D3:
     - "altrimenti → Reconciled, con tutti i riscontri, nell'ordine della fonte, senza limite di numero e senza giudizio sul documento"
 ```
 
+### 7.1 Passi della chat
+
+Regola comune C3 ([formalismo](../../Scheda-Capability.md) §3.2.2): la chat mostra i passi che il turno ha eseguito, con il meccanismo standard di `AI.Framework.Agents.Workflows.Tracing` (lo stesso del CreditAgent). Ogni nodo che è un executor del grafo ha un passo: **codice** stabile, **tipo** (`agent` un passo con modello, `tool` una fonte o uno strumento, `check` un controllo del codice, `workflow` altro), **nome** e **nota dell'esito** in italiano e in inglese. Le note sono testo fisso o conteggi: mai il riferimento del documento, importi, nomi o testo dell'operatore (regola 9). I nomi e le note stanno nei file di localizzazione del server (`step.netacredit.*`).
+
+```yaml scheda:steps
+waiting: {}                          # nessun nodo H: la capability non aspetta mai l'operatore
+nodes:
+  I1:
+    code: intake
+    kind: agent
+    name: { it: "Comprensione della richiesta", en: "Understanding the request" }
+    notes:
+      Read: { it: "riferimento letto", en: "reference read" }
+      Unreadable: { it: "risposta del modello non leggibile", en: "answer of the model not readable" }
+    detail: { it: "richieste lette: {n}", en: "requests read: {n}" }   # solo quando la richiesta ne completa una precedente (regola C1)
+  D1:
+    code: check
+    kind: check
+    name: { it: "Controllo del riferimento", en: "Checking the reference" }
+    notes:
+      Search: { it: "riferimento valido", en: "valid reference" }
+      AskReference: { it: "parti da indicare o correggere", en: "parts to give or correct" }
+      AskDisambiguation: { it: "più documenti corrispondono: serve una scelta", en: "more documents match: a choice is needed" }
+  D2:
+    code: lookup
+    kind: tool
+    name: { it: "Ricerca dei riscontri", en: "Searching the reconciliations" }
+    notes:
+      Found: { it: "ricerca eseguita", en: "search done" }
+      Unavailable: { it: "la fonte non è disponibile", en: "the source is not available" }
+      Error: { it: "la ricerca non è terminata", en: "the search did not end" }
+  D3:
+    code: answer
+    kind: workflow
+    name: { it: "Composizione della risposta", en: "Composing the answer" }
+    notes:
+      Reconciled: { it: "elenco composto", en: "list composed" }
+      NotReconciled: { it: "nessun riscontro", en: "no reconciliation" }
+      Incomplete: { it: "elenco incompleto", en: "incomplete list" }
+    detail: { it: "riscontri: {n}", en: "reconciliations: {n}" }
+```
 ## 8. Strumenti
 
 L'unico strumento è un'**operazione di dominio** (non un tool MCP, non lo vede il modello): la ricerca dei riscontri di un documento. L'API vera esiste e ha una voce nel [catalogo del credito](../../Cataloghi/credito/catalogo.md) (`credito.payment-check.search`); oggi la capability la usa attraverso il suo finto (`mock/`, dati del §15). La voce del catalogo viene da una specifica e non è ancora verificata contro l'endpoint reale (`verified: false`): per questo la scheda non arriva a L6.
@@ -312,7 +355,7 @@ operations:
 
 ## 11. Testi per l'operatore
 
-Tutti composti dal codice, nella lingua della domanda (italiano di default, inglese se il modello ha letto `en`). Il modello non scrive mai un testo per l'operatore.
+Tutti composti dal codice, nella lingua della domanda (italiano di default, inglese se il modello ha letto `en`, regola B7). Il modello non scrive mai un testo per l'operatore. I testi stanno in `Localization/01_<COMPONENTE>_MCP.<cultura>.json` del server (chiavi `riscontri.*`, regola comune C2 del formalismo §3.2.2); la lingua del testo di un risultato è quella letta dal modello, non la cultura dell'utente, che vale solo per i passi della chat e per i testi del dispatcher.
 
 ```yaml scheda:texts
 it:
@@ -343,7 +386,7 @@ en:
   phase: { P: trial, E: actual }
   unavailable:        "The reconciliation service is not available at the moment. Please try again later."
   incomplete:         "The reconciliation data are incomplete: I cannot show the list."
-failure:                            # lingua unica: errori della capability, non della fonte
+failure:                            # errori della capability, non della fonte; la cultura è quella dell'utente (chiave riscontri.workflowFailed, en: "The CreditRiscontriAgent workflow is not available at the moment.")
   workflow_failed:    "CreditRiscontriAgent workflow non disponibile al momento."
   timeout:            { state: failed, error_code: workflow-timeout, text: "come workflow_failed", error_message: "The reconciliations workflow exceeded its time limit." }
 format:
@@ -479,10 +522,9 @@ platform_doubles:
   conversation: "cronologia condivisa della conversazione"
 platform_agents: [netacredit-scope]   # il classificatore del dispatcher, per gli scenari con più capability
 portal_contract:                       # cosa il portale legge dal risultato oltre ai campi standard: l'oracolo lo controlla a ogni risposta
-  steps_attachment:
+  workflow_steps:                      # i passi della chat (regola C3), come quelli del CreditAgent
     applies_to: "ogni risposta di netacredit_get_answer con routeKind workflow:<id> e workflowState pending, completed o cancelled"
-    type: pandasResult                 # StepsReport.AttachmentType della piattaforma
-    starts_with: "Sequenza degli step eseguiti"
+    waiting_when_pending: true         # con workflowState pending l'ultimo passo ha stato pending (il passo di attesa)
 default_capabilities: [CreditRiscontriAgent]   # capability abilitate se lo scenario non dice altro: il dispatcher non chiama modelli
 ```
 
@@ -531,6 +573,7 @@ models:
           - "Data riscontro: 20/04/2026; fase: prova; canale: Bollettino postale (BPO); tipo contabile: Incasso (INCASSO); tipo riscontro: Totale (TOTALE)"
         model_calls: { netacredit-riscontri-intake: 1 }
         calls: { reconciliation_source.find: 1 }
+        steps: { codes: [intake, check, lookup, answer] }
 
 - id: S02
   title: Documento senza riscontri, frase «non riscontrato» con il riferimento cercato
@@ -573,7 +616,7 @@ models:
   run:
     - model: { agent: netacredit-riscontri-intake, replies: [{ fixture: read_missing_sy }] }
     - operator: { writes: "Verifica se il documento 4567 e riscontrato" }
-    - expect: { state: completed, outcome: AskReference, text_starts_with: "Per cercare i riscontri indicami sezionale, anno (4 cifre) e numero del documento.", text_contains: ["Da indicare o correggere: sezionale, anno."], calls: { reconciliation_source.find: 0 } }
+    - expect: { state: completed, outcome: AskReference, text_starts_with: "Per cercare i riscontri indicami sezionale, anno (4 cifre) e numero del documento.", text_contains: ["Da indicare o correggere: sezionale, anno."], calls: { reconciliation_source.find: 0 }, steps: { codes: [intake, check] } }
 
 - id: S05
   title: Parti non valide, non si cerca mai
@@ -646,7 +689,7 @@ models:
   run:
     - model: { agent: netacredit-riscontri-intake, replies: [{ fixture: read_ref, section: ZZ, year: "2026", number: "9999", language: it }] }
     - operator: { writes: "Riscontri di ZZ/2026/9999" }
-    - expect: { state: failed, outcome: SourceUnavailable, error_code: reconciliation-unavailable, text_contains: ["non e disponibile"], text_not_contains: ["non riscontrato"] }
+    - expect: { state: failed, outcome: SourceUnavailable, error_code: reconciliation-unavailable, text_contains: ["non e disponibile"], text_not_contains: ["non riscontrato"], steps: { codes: [intake, check, lookup] } }
 
 - id: S12
   title: Un riscontro con parti mancanti si mostra con «n/d»
@@ -805,3 +848,5 @@ Ogni esito di ogni nodo ha uno scenario eseguibile (S01-S17). Le regole `guide` 
 | 6 | Una regola che solo il modello può rispettare non si prova con l'oracolo | Scenario non eseguibile con `reason` che rimanda al golden dataset (S18) |
 | 7 | Diverso dal codice di origine | I token del modello si registrano anche quando l'uscita è illeggibile (nell'origine un run fallito perdeva il consumo); lo stato finale `failed` porta sempre `outcome`; `routeKind` e `runId` come nelle altre capability di NetaCredit |
 | 8 | L'operatore risponde a una richiesta di dati con una parte sola (prove in Gradio, 17/12/2026) | Regola comune C1 (formalismo §3.2.2): il finale che chiede dati dichiara `asks_input`, il nodo I dichiara gli `slots`, il codice unisce le letture; lo prova uno scenario con `covers.continuation` (lint R25 e R26) |
+| 9 | Cultura e passi della chat: il CreditAgent li ha resi standard (regole comuni C2 e C3 del formalismo) | Versione 0.3: blocco `steps` (§7.1) con codice, tipo e nomi it/en di ogni nodo e note degli esiti; `portal_contract.workflow_steps` al posto dell'allegato di testo `StepsResults` (rimosso); attese `steps` negli scenari S01, S04 e S11; testi del server nel file di localizzazione (it-IT e en-US); `asks_input: none` sui finali che non chiedono dati (`meta.input_requests_declared`) |
+| 10 | Il seguito di una risposta («e XYZ999?») è una regola comune (C4, 20/12/2026) | Versione 0.4: `meta.follow_ups_declared` e `follow_up: none` sui tre finali conclusi che non chiedono dati (`Reconciled`, `NotReconciled`, `AskDisambiguation`): per ora nessun seguito, comportamento invariato; attivarlo vuol dire dichiarare nodo, prefissi, `history_text` e uno scenario `covers.follow_up`. Va rifirmata |
