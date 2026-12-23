@@ -1,3 +1,23 @@
 Sandbox/*.tmp
 *.code-workspace
 .github/hooks/*.log
+
+# Harness NAI (analisi) - politica di versionamento
+# Versionati: Processi/Analisi/KnowledgeBase, Processi/Analisi/Output, Processi/Schede
+# Non versionati: CodeBase (copia locale), Processi/Analisi/Input, Processi/Analisi/WorkFile
+CodeBase/
+
+Processi/Analisi/Input/*
+!Processi/Analisi/Input/.gitkeep
+!Processi/Analisi/Input/README.md
+
+Processi/Analisi/WorkFile/*
+!Processi/Analisi/WorkFile/.gitkeep
+
+# Lock files prodotti dagli script dell'harness NAI
+*.lock
+
+# Rumore OS / editor
+.DS_Store
+Thumbs.db
+*.tmp

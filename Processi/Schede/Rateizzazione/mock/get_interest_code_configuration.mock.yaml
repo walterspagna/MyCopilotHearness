@@ -1,0 +1,13 @@
+# Finto di get_interest_code_configuration. Dati INVENTATI: valori predefiniti dall'esempio dell'analista (IDR_DILA_STD, IDR_NM).
+tool: get_interest_code_configuration
+key: subject_code
+missing: null
+answers:
+  ROSSI01: &config_standard
+    interest_code_allowed: true
+    default_interest_code: "IDR_DILA_STD"
+    default_delinquency_status: "IDR_NM"
+  UNICO01: *config_standard
+  ZERO01: *config_standard
+forced:
+  Timeout: timeout

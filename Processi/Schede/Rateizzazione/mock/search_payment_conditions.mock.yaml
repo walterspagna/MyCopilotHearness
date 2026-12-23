@@ -1,0 +1,17 @@
+# Finto di search_payment_conditions. Dati INVENTATI, dall'esempio dell'analista (due condizioni per 5 rate).
+# ROSSI01: più condizioni; UNICO01: una sola; ZERO01: nessuna.
+tool: search_payment_conditions
+key: subject_code
+missing: { conditions: [] }
+answers:
+  ROSSI01:
+    conditions:
+      - { condition_code: "05_RATE_30_GG", description: "5 RATE A CADENZA MENSILE", installment_count: 5 }
+      - { condition_code: "05_R_30_GG_60DF", description: "5 RATE A CADENZA MENSILE 60 GG DATA FATTURA", installment_count: 5 }
+  UNICO01:
+    conditions:
+      - { condition_code: "05_RATE_30_GG", description: "5 RATE A CADENZA MENSILE", installment_count: 5 }
+  ZERO01:
+    conditions: []
+forced:
+  Timeout: timeout

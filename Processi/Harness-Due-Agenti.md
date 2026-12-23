@@ -2,6 +2,8 @@
 
 Note di design (11/12/2026). Si appoggiano su [Principi](Principi.md), [Catalogo dei passi](Catalogo-Passi.md) e sul formalismo della [Scheda di capability](Scheda-Capability.md). Decisione in [ADR 0005](adr/0005-scheda-capability-e-due-agenti.md).
 
+> **Stato di realizzazione.** `NAI_Development_Agent` è l'agente `my-nai-development` (skill `my-nai-sviluppo`). `NAI_Analysis_Agent` è realizzato dalla pipeline `NAI00..NAI05` (prompt `/NAI-P-Analyze`), integrata in questo repository: parte da un requisito funzionale, cerca nel codice (`CodeBase/`) le operazioni di backend che i nodi useranno, e scrive la scheda in `Schede/<Nome>/` e le specifiche delle API da fare. Documentazione: [Analisi/Readme.md](Analisi/Readme.md) e [Analisi/QuickGuide.md](Analisi/QuickGuide.md). La pipeline procede per requisito (fasi F0–F6 con tappe di conferma HITL) e non per l'intervista a livelli L0–L5 di §3.2, ma la fase di **chiusura F4b** ne riprende lo spirito: parte dalla bozza (L0), pone all'analista solo le domande che il lint mostra mancanti e porta la scheda a «pronta per la firma» (L4 senza errori); la firma (`/NAI-P-Firma`) la rende L5.
+
 ## 1. L'idea
 
 Una **batteria di agenti verticali**. Ogni agente ha un dominio dati e sempre una capability di analisi dati (Analytics), più capability di processo che sostituiscono ciò che l'operatore oggi fa muovendosi tra più maschere del front-end. Per non scrivere ogni capability a mano servono:

@@ -1,0 +1,13 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati INVENTATI, mai dati reali di clienti.
+# Strumento di lettura: una risposta pronta per ogni chiave. Nome del file: mock/<tool>.mock.yaml, `tool` coincide con il nome nel blocco `tools` / `operations`.
+tool: <tool_name>
+key: <inputField>                 # campo di input che seleziona la risposta; oppure un elenco di campi (i valori sono uniti con "/", senza distinzione tra maiuscole e minuscole)
+missing:                          # risposta per una chiave senza voce: null, oppure un errore con {campo di input}
+  error: "Non esiste nessuna <entità> '{<inputField>}'."
+# computed:                       # facoltativo; oggi l'unico calcolo è: digest = impronta stabile degli altri campi della risposta
+#   fingerprint: digest
+answers:
+  ABC123: { <outField>: <valore>, <outField2>: <valore> }
+  ABC124: { <outField>: <valore>, <outField2>: <valore> }
+# Copri: il caso principale dell'esempio del requisito, ogni ramo (non trovato, vuoto, bloccato, valori limite) e ogni controesempio
+# di cui ha bisogno uno scenario `constraint`. Campi della risposta = i campi `out` della firma dello strumento nella scheda.
