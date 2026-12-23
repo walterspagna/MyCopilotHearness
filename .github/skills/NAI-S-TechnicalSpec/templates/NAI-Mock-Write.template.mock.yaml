@@ -1,0 +1,19 @@
+# Strumento finto (formalismo, Scheda-Capability §5.2). Dati INVENTATI, mai dati reali di clienti.
+# Strumento di scrittura (operazione di un nodo E): idempotenza, controlli sulla fonte in ordine, effetto sullo stato dell'entità.
+# Ordine di una scrittura: idempotenza, risposta imposta da fail_next, risposta propria della chiave, controlli, successo.
+tool: <write_tool_name>
+key: <inputField>                 # campo di input che seleziona l'entità
+idempotent_by: <idempotencyKeyField>   # campo di input: stesso valore => risposta della prima chiamata, non cambia nulla
+answers: {}                       # solo le chiavi con una risposta propria (prevale su controlli e successo)
+checks:                           # il primo che vale dà la risposta; qui vanno le regole proprie della fonte
+  - { when: { missing: <read_tool_name> }, answer: { status: Rejected, reference: null, code: not-found } }
+  - { when: { equals: { tool: <read_tool_name>, field: blocked, value: true } }, answer: { status: Rejected, reference: null, code: blocked } }
+  - { when: { differs: { input: expectedFingerprint, tool: <read_tool_name>, field: fingerprint } }, answer: { status: Conflict, reference: null, code: state-changed } }
+success:
+  answer: { status: Saved, reference: "REF-{seq:5}", code: null }
+  effects:                        # modifiche alle risposte degli altri strumenti finti per la stessa chiave
+    - { tool: <read_tool_name>, increment: { <counterField>: 1 } }
+forced:                           # risposte che uno scenario può imporre alla chiamata successiva (fail_next)
+  Conflict: { status: Conflict, reference: null, code: state-changed }
+  Rejected: { status: Rejected, reference: null, code: blocked }
+  Timeout: timeout                # una scrittura andata in timeout non viene ricordata per l'idempotenza

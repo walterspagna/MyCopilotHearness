@@ -1,0 +1,23 @@
+{
+  "sessionId": "__SESSION_ID__",
+  "slug": "__SLUG__",
+  "createdAt": "__CREATED_AT__",
+  "status": "running",
+  "requirementSource": "",
+  "phases": {
+    "F0": { "status": "done", "notes": "" },
+    "F1": { "status": "pending", "notes": "" },
+    "F2": { "status": "pending", "notes": "" },
+    "HITLD": { "status": "pending", "approvedAt": "", "draftRevision": 0, "notes": "" },
+    "F3": { "status": "pending", "notes": "" },
+    "HITL3": { "status": "pending", "approvedBy": "", "approvedAt": "", "notes": "" },
+    "F4": { "status": "pending", "notes": "" },
+    "F4b": { "status": "pending", "notes": "", "rounds": 0 },
+    "F5": { "status": "pending", "notes": "" },
+    "F6": { "status": "pending", "notes": "" }
+  },
+  "hitl": [],
+  "patternProposals": [],
+  "catalogChanges": [],
+  "artifacts": []
+}

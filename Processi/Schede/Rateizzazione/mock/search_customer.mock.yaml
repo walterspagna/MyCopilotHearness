@@ -1,0 +1,29 @@
+# Finto di search_customer. Dati INVENTATI (mai dati reali di clienti), ricavati dall'esempio dell'analista (Rossi Costruzioni).
+# La chiave è il testo cercato (nome o codice); le risposte sono già pronte, il finto non calcola nulla.
+tool: search_customer
+key: subject_query
+missing: { subjects: [] }
+answers:
+  "Rossi Costruzioni":
+    subjects:
+      - { subject_code: ROSSI01, subject_name: "Rossi Costruzioni S.r.l." }
+  "Verdi":
+    subjects:
+      - { subject_code: VERDI01, subject_name: "Verdi Mario" }
+      - { subject_code: VERDI02, subject_name: "Verdi Impianti S.r.l." }
+  "Bianchi":
+    subjects: []
+  "UNICO01":
+    subjects:
+      - { subject_code: UNICO01, subject_name: "Unica Condizione S.r.l." }
+  "ZERO01":
+    subjects:
+      - { subject_code: ZERO01, subject_name: "Nessuna Condizione S.r.l." }
+  "MISTO01":
+    subjects:
+      - { subject_code: MISTO01, subject_name: "Selezione Mista S.r.l." }
+  "VUOTO01":
+    subjects:
+      - { subject_code: VUOTO01, subject_name: "Selezione Vuota S.r.l." }
+forced:
+  Timeout: timeout

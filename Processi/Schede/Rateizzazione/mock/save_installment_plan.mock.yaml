@@ -1,0 +1,21 @@
+# Finto di save_installment_plan (unica scrittura). Dati INVENTATI, dall'esempio dell'analista: lotto con 5 rate da 61,00.
+# La scrittura riesce una volta sola per approvazione (idempotent_by). Conflitto, errore ed esito sconosciuto si impongono con fail_next.
+tool: save_installment_plan
+key: subject_code
+idempotent_by: approval_id
+answers: {}
+success:
+  answer:
+    outcome: Saved
+    batch_code: "LOT-{seq:5}"
+    principal_total: 305.00
+    saved_installments:
+      - { position: 1, amount: 61.00, due_date: "2027-01-31", delinquency_start_date: "2027-02-02", delinquency_status: "IDR-NM", late_interest: 0.5 }
+      - { position: 2, amount: 61.00, due_date: "2027-02-28", delinquency_start_date: "2027-03-02", delinquency_status: "IDR-NM", late_interest: 1.0 }
+      - { position: 3, amount: 61.00, due_date: "2027-03-31", delinquency_start_date: "2027-04-02", delinquency_status: "IDR-NM", late_interest: 1.5 }
+      - { position: 4, amount: 61.00, due_date: "2027-04-30", delinquency_start_date: "2027-05-02", delinquency_status: "IDR-NM", late_interest: 2.0 }
+      - { position: 5, amount: 61.00, due_date: "2027-05-31", delinquency_start_date: "2027-06-02", delinquency_status: "IDR-NM", late_interest: 2.5 }
+forced:
+  Conflict: { outcome: Conflict, batch_code: null, principal_total: null, saved_installments: null }
+  Failed:   { outcome: Failed,   batch_code: null, principal_total: null, saved_installments: null }
+  Timeout: timeout
