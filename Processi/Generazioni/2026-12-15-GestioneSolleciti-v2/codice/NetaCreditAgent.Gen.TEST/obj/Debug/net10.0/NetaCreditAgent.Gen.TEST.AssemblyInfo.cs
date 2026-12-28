@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("NetaCreditAgent.Gen.TEST")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9464145072ae9ef6d1e9a8425576942a85137a70")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ca593c10b9e0bafa08f61541601b1c24f7f367a6")]
 [assembly: System.Reflection.AssemblyProductAttribute("NetaCreditAgent.Gen.TEST")]
 [assembly: System.Reflection.AssemblyTitleAttribute("NetaCreditAgent.Gen.TEST")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -1,14 +1,14 @@
 # Scheda di capability — Rateizzazione assistita
 
-> Versione 0.2, in chiusura (fase F4b) dopo il giro 1 di domande all'analista (HITL-S, 23/12/2026). Ricreata dall'agente di analisi NAI a partire dalla sessione `RateizzazioneAssistita_202612181609024474306` (F1-F3 approvate: HITL-D rev. 4, HITL-3 a sei righe). Il grafo a 22 passi approvato è mantenuto; sono aggiunti solo I1 (lettura della richiesta) e I2 (lettura della modifica). Non firmata: la firma è dell'analista (`/NAI-P-Firma`). Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
+> Versione 0.3 (28/12/2026): correzioni dopo la prima generazione, su decisione dell'analista: agente `NetaCredit_Agent`, capability e rotta `CreditRateizzazioneAgent`, tool di conferma `credit_save_installment_plan` con ingresso `proposalVersion` (non più `approvalId`), codice del passo H8 `approval`, scenario S27 raggiungibile dal grafo. Versione 0.2 (23/12/2026): ricreata dall'agente di analisi NAI a partire dalla sessione `RateizzazioneAssistita_202612181609024474306` (F1-F3 approvate: HITL-D rev. 4, HITL-3 a sei righe) dopo il giro 1 di domande all'analista (HITL-S). Il grafo a 22 passi approvato è mantenuto; sono aggiunti solo I1 (lettura della richiesta) e I2 (lettura della modifica). Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
 
 ```yaml scheda:meta
-capability: Rateizzazione
-agent: Rateizzazione
+capability: CreditRateizzazioneAgent
+agent: NetaCredit_Agent
 workflow_id: rateizzazione-assistita
 workflow_version: 1
-version: "0.2"
-date: "2026-12-23"
+version: "0.3"
+date: "2026-12-28"
 status: "pronta"
 level: L5
 source: "Processi/Analisi/WorkFile/RateizzazioneAssistita_202612181609024474306/00-requirement.md"
@@ -17,9 +17,9 @@ follow_ups_declared: true
 platform_defaults:
   pending_expiry_minutes: 30
 signed_by: "Paolo Becci"
-signed_at: "2026-12-23"
-signed_version: "0.2"
-signed_hash: "c1de18b35b8760b9"
+signed_at: "2026-12-28"
+signed_version: "0.3"
+signed_hash: "26dfeeaac0e6804d"
 ```
 
 ## 1. Obiettivo e processo dell'operatore
@@ -32,7 +32,7 @@ Oggi l'operatore apre la pagina delle rate di pagamento, filtra per soggetto e c
 
 ## 2. Confine piattaforma / capability
 
-La piattaforma (NetaCredit) fornisce già: aggancio della capability (descrittore, modulo), dispatcher e classificatore, superficie MCP, risultato standard, consumi, passi della chat, motore dei run con le attese dell'operatore, strumenti finti generici e adattatori delle API vere. La capability genera: i nodi, il grafo, i testi, il modulo e il tool di conferma `confirm_save_installment_plan`.
+La piattaforma (NetaCredit) fornisce già: aggancio della capability (descrittore, modulo), dispatcher e classificatore, superficie MCP, risultato standard, consumi, passi della chat, motore dei run con le attese dell'operatore, strumenti finti generici e adattatori delle API vere. La capability genera: i nodi, il grafo, i testi, il modulo e il tool di conferma `credit_save_installment_plan`.
 
 - **Attese.** I nodi H sono attese del run (30 minuti di scadenza, `meta.platform_defaults`). Gli esiti di piattaforma (attesa scaduta, limiti del run, annullamento da una nuova richiesta) non hanno archi e si citano solo qui.
 - **Lettura delle risposte nelle attese di testo.** Le risposte libere dell'operatore a H1 (correzione della ricerca), H2 (selezione e numero di rate), H4 (dati iniziali), H6 (dati manuali) si leggono con il nodo **I1**; la modifica della proposta in H7 con il nodo **I2**. Una risposta illeggibile ripresenta la stessa domanda e conta come correzione; oltre il massimo di correzioni l'esito è Annullato.
@@ -41,7 +41,7 @@ La piattaforma (NetaCredit) fornisce già: aggancio della capability (descrittor
 - **Esito sconosciuto del salvataggio.** Stato `failed` con `wrote: maybe`; nessuna seconda scrittura in quel run.
 
 ```yaml scheda:descriptor
-route: Rateizzazione                         # = meta.capability (etichetta di lavoro confermata a HITL-1 Q1)
+route: CreditRateizzazioneAgent              # = meta.capability, stesso codice del seeding (come le altre capability di NetaCredit_Agent)
 label: "Rateizzazione assistita"
 alias: "rateizzazione"
 scope_destination: installment_plan          # destinazione del classificatore di piattaforma
@@ -224,14 +224,14 @@ Legenda: rettangolo D o I, esagono H (attesa dell'operatore), ovale stato finale
   kind: approval
   title: Conferma del piano
   purpose: Ottenere la conferma esplicita della proposta corrente mostrata, con rate selezionate e tutti gli input (S26)
-  approval_tool: confirm_save_installment_plan
+  approval_tool: credit_save_installment_plan
   outcomes: [Approved, Rejected]
 
 - id: E1
   type: E
   title: Salvataggio del piano
   purpose: Salvare il piano approvato, una volta sola (S27)
-  tool: confirm_save_installment_plan
+  tool: credit_save_installment_plan
   outcomes: [Saved, Conflict, Failed, Unknown]
 
 - id: D8
@@ -692,8 +692,8 @@ H8:
   actions:
     - { id: approve, label: Conferma }
     - { id: reject,  label: Annulla }
-  approval_tool: confirm_save_installment_plan
-  version_check: "approval_id della risposta = quello della proposta mostrata, altrimenti si ripresenta la stessa conferma"
+  approval_tool: credit_save_installment_plan
+  version_check: "proposalVersion della risposta = versione della proposta mostrata, altrimenti si ripresenta la stessa conferma"
   corrections: 0
   expiry: 30m
   reads: [casefile.last_valid_proposal]
@@ -702,8 +702,8 @@ H8:
 E1:
   input: Proposal
   output: SaveOutcome
-  tool: confirm_save_installment_plan
-  idempotency: run+approval_id
+  tool: credit_save_installment_plan
+  idempotency: run+proposalVersion
   revalidate: [approval_matches_displayed_proposal, selection_still_eligible]
   audit: false
   outcomes_detail: { Saved: salvato una sola volta, Conflict: i dati sono cambiati dopo la proposta, Failed: errore confermato della fonte, Unknown: "scadenza della chiamata, la scrittura non si ripete" }
@@ -864,7 +864,7 @@ nodes:
       Invalid: { it: "modifica non valida", en: "change not valid" }
       Error: { it: "la validazione non è terminata", en: "the validation did not end" }
   H8:
-    code: confirm
+    code: approval
     kind: workflow
     name: { it: "Conferma del piano", en: "Plan confirmation" }
     notes:
@@ -893,18 +893,18 @@ nodes:
 
 ## 8. Strumenti di dominio e stato delle API
 
-Le sei operazioni sono **strumenti di dominio** chiamati dal codice dei nodi D ed E (non li vede un modello): oggi la capability le usa attraverso i loro finti (`mock/`, dati del §15). Nessuna ha una voce verificata nel catalogo del dominio: `status: unknown` (domanda O2); `search_customer` ha solo un Manager verificato (OP0001) e i contratti completi di proposta (OP0019) e salvataggio (OP0020) sono specifiche supplementari (`NAI-Spec_OP0019_*`, `NAI-Spec_OP0020_*`), non schede API. Il tool di conferma `confirm_save_installment_plan` è della capability.
+Le sei operazioni sono **strumenti di dominio** chiamati dal codice dei nodi D ed E (non li vede un modello): oggi la capability le usa attraverso i loro finti (`mock/`, dati del §15). Nessuna ha una voce verificata nel catalogo del dominio: `status: unknown` (domanda O2); `search_customer` ha solo un Manager verificato (OP0001) e i contratti completi di proposta (OP0019) e salvataggio (OP0020) sono specifiche supplementari (`NAI-Spec_OP0019_*`, `NAI-Spec_OP0020_*`), non schede API. Il tool di conferma `credit_save_installment_plan` è della capability.
 
 ```yaml scheda:tools
 tools:
-  - name: confirm_save_installment_plan
+  - name: credit_save_installment_plan
     kind: write
     destructive: true
     idempotent: true
     provided_by: capability
     backed_by: [save_installment_plan]
     called_by: "portale, sul pulsante Conferma di H8 (mai dal modello)"
-    in:  { runId: string, requestId: string, approvalId: string }
+    in:  { runId: string, requestId: string, proposalVersion: string }
     out: NetaCreditToolResult
 operations:
   - name: search_customer
@@ -993,7 +993,7 @@ operations:
 - { field: last_valid_proposal,     type: object,  written_by: D6, source: proposta valida (S22 superato), read_by: [H7, H8, E1, D7], revalidate: true }
 - { field: edit_request,            type: object,  written_by: I2, source: messaggio dell'operatore, read_by: [D7], revalidate: false }
 - { field: edit_result,             type: object,  written_by: D7, source: propose_installment_plan (edit), read_by: [D6], revalidate: false }
-- { field: approval_id,             type: string,  written_by: H8, source: conferma dell'operatore sulla proposta mostrata, read_by: [E1], revalidate: true }
+- { field: approval_id,             type: string,  written_by: H8, source: "proposalVersion della conferma dell'operatore sulla proposta mostrata (la piattaforma la passa alla fonte come approval_id)", read_by: [E1], revalidate: true }
 - { field: saved_result,            type: object,  written_by: E1, source: save_installment_plan, read_by: [D8], revalidate: false }
 ```
 
@@ -1106,7 +1106,7 @@ Il testo degli stati finali è nel §3.5 (`finals`); in italiano il ramo `it`, i
 - id: B4
   text: "Solo la conferma esplicita (pulsante) della proposta corrente mostrata consente una sola scrittura; un testo scritto non conferma; l'annullamento non scrive"
   kind: [write]
-  where: { write: "H8 approval + E1: chiave run+approval_id, rivalidazione della selezione" }
+  where: { write: "H8 approval + E1: chiave run+proposalVersion, rivalidazione della selezione" }
   source: "HITL-1 Q8; HITL-D D7"
 - id: B5
   text: "Un esito sconosciuto del salvataggio non si ritenta e blocca una seconda scrittura nel run; dopo un errore o un conflitto un nuovo tentativo è una nuova richiesta con nuova proposta e nuova conferma; in caso di successo si mostrano solo i dati salvati autorevoli"
@@ -1138,7 +1138,7 @@ Il testo degli stati finali è nel §3.5 (`finals`); in italiano il ramo `it`, i
 `blocks`: `generazione` impedisce la generazione del codice; `uso-reale` impedisce l'uso reale ma non la generazione; `nessuno` è informativa. Le domande chiuse nel giro 1 della chiusura (HITL-S, 23/12/2026) restano con la risposta.
 
 ```yaml scheda:open
-- { id: O1, status: aperta, blocks: uso-reale, who: sviluppatore, question: "Agente verticale finale, rotta/nome della capability rilasciata e dominio dei dati: «Rateizzazione» è l'etichetta di lavoro confermata a HITL-1 Q1." }
+- { id: O1, status: chiusa, blocks: uso-reale, who: sviluppatore, question: "Agente verticale finale, rotta/nome della capability rilasciata e dominio dei dati.", answer: "Agente NetaCredit_Agent, capability e rotta CreditRateizzazioneAgent, come le altre capability dell'agente (28/12/2026)." }
 - { id: O2, status: aperta, blocks: uso-reale, who: responsabile integrazione/sviluppo, question: "Collegamento delle sei operazioni di dominio alle API vere: nessuna è nel catalogo del dominio come API verificata; propose_installment_plan (OP0019) e save_installment_plan (OP0020) sono specifiche supplementari non ancora schede API; search_customer ha solo un Manager verificato (OP0001). Serve un catalogo del dominio e le firme reali." }
 - { id: O3, status: aperta, blocks: uso-reale, who: responsabile delle regole di business, question: "Politica di calcolo reale (ripartizione e arrotondamento delle rate, date di scadenza e di inizio mora, giorni di tolleranza, formula degli interessi dilatori, valori ammessi di numero/frequenza/stato, permesso del codice interessi): i finti usano valori dimostrativi dall'esempio dell'analista." }
 - { id: O4, status: aperta, blocks: uso-reale, who: responsabile integrazione/sviluppo, question: "Meccanismo reale di idempotenza del salvataggio e di risoluzione di un esito sconosciuto; mappatura degli errori generici e del conflitto della fonte." }
@@ -1184,7 +1184,7 @@ portal_contract:
   workflow_steps:
     applies_to: "ogni risposta di netacredit_get_answer con routeKind workflow:<id> e workflowState pending, completed o cancelled"
     waiting_when_pending: true
-default_capabilities: [Rateizzazione]
+default_capabilities: [CreditRateizzazioneAgent]
 ```
 
 ```yaml scheda:fixtures
@@ -1617,11 +1617,11 @@ models:
     - expect: { state: failed, outcome: SaveFailed, error_code: save-failed, writes: { save_installment_plan: { ROSSI01: 0 } }, calls: { save_installment_plan: 1 } }
 
 - id: S27
-  title: Il calcolo della proposta non termina (la fonte perde la chiave tra due letture)
+  title: Il calcolo della proposta non termina (la fonte non ha più la proposta richiesta)
   covers: { outcomes: [D6.Error] }
   test: none (nuova capability, nessun test scritto a mano)
   run:
-    - mock: { vanish_after_calls: { tool: propose_installment_plan, key: "UNICO01/propose/5", calls: 2 } }
+    - mock: { vanish_after_calls: { tool: propose_installment_plan, key: "UNICO01/propose/5", calls: 0 } }
     - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "UNICO01" }] }
     - operator: { writes: "rateizza le fatture di UNICO01" }
     - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
@@ -1662,5 +1662,5 @@ Ogni esito di ogni nodo ha uno scenario (S01-S28, S12b): percorso principale (S0
 | Nodi ← analisi | `01-operations.md` rev. 4 (S1-S6, S11-S12, S14-S23, S25-S28) tradotto in nodi I/R/D/H/E; I1 e I2 aggiunti a HITL-S giro 1 |
 | Strumenti ← catalogo | search_customer OP0001 (Manager verificato), OP0021-OP0023 dubbi, OP0019 e OP0020 specifiche supplementari: vedi §8 e `03-matching.md` |
 | Registro HITL | HITL-1 Q1-Q10 · HITL-D rev. 4 (Q11-Q13, D1-D9) · HITL-3 a sei righe · HITL-S giro 1 (7 domande) |
-| Lint | `python Processi/Strumenti/scheda_lint.py Processi/Schede/Rateizzazione/Rateizzazione.scheda.md` · livello dichiarato L4, raggiunto L4 · SCHEMA ok · errori non di avviso: solo R18 (scheda non firmata) e le voci L6 (R23: sei strumenti `unknown`; R24: O1-O4 `uso-reale`) · 29 scenari eseguibili e 6 finti esportati senza errori |
-| Firma | firmata il 2026-12-23 da Paolo Becci, versione 0.2, impronta c1de18b35b8760b9 (`--sign`) |
+| Lint | `python Processi/Strumenti/scheda_lint.py Processi/Schede/Rateizzazione/Rateizzazione.scheda.md` · livello dichiarato L5, raggiunto L5 · SCHEMA ok · restano solo le voci L6 (R23: sei strumenti `unknown`; R24: O2-O4 `uso-reale`) · 29 scenari eseguibili e 6 finti esportati senza errori |
+| Firma | firmata il 2026-12-28 da Paolo Becci (registrata su istruzione dell'utente, da riconfermare dall'analista), versione 0.3, impronta 26dfeeaac0e6804d (`--sign`) |

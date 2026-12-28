@@ -328,7 +328,7 @@ forced:
   Timeout: timeout
 ```
 
-**Comandi degli scenari** (passo `mock`): `fail_next` impone una risposta di `forced` alla chiamata successiva di quello strumento; `change` modifica la risposta di una chiave da quel momento (`set` sostituisce campi, `increment` li somma: per esempio una promessa aperta che nasce); `vanish_after_calls` fa sparire la chiave dopo quel numero di chiamate dello strumento, mentre i controlli delle scritture la vedono ancora (una fonte che perde un record tra due letture). L'attesa `writes` conta le scritture riuscite per chiave.
+**Comandi degli scenari** (passo `mock`): `fail_next` impone una risposta di `forced` alla chiamata successiva di quello strumento; `change` modifica la risposta di una chiave da quel momento (`set` sostituisce campi, `increment` li somma: per esempio una promessa aperta che nasce); `vanish_after_calls` fa sparire la chiave dopo quel numero di chiamate dello strumento **con quella chiave** (il conteggio è per coppia strumento + chiave; con `calls: 0` sparisce dalla prima lettura), mentre i controlli delle scritture la vedono ancora (una fonte che perde un record tra due letture). L'attesa `writes` conta le scritture riuscite per chiave.
 
 **Tenant.** Il finto risponde allo stesso modo per ogni tenant. Gli effetti di una scrittura valgono per il tenant della chiamata; i comandi degli scenari per tutti.
 
