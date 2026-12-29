@@ -35,8 +35,8 @@ SCHEMA_PATH = Path(__file__).with_name("scheda-capability.schema.json")
 # Rules required by each level: a level is reached when its rules and those of the lower levels pass.
 LEVEL_RULES = {
     "L2": ["SCHEMA", "R1", "R2", "R3", "R4", "R10", "R14", "R16", "R17"],
-    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22", "R25", "R27", "R28"],
-    "L4": ["R12", "R15", "R19", "R20", "R26", "R29"],
+    "L3": ["R5", "R6", "R7", "R8", "R9", "R11", "R21", "R22", "R25", "R27", "R28", "R30", "R31", "R33"],
+    "L4": ["R12", "R15", "R19", "R20", "R26", "R29", "R32"],
     "L5": ["R13", "R18"],
     "L6": ["R23", "R24"],
 }
@@ -71,7 +71,15 @@ RULE_TITLES = {
     "R28": "Ogni risposta conclusa dichiara se si può seguire (nodo I, prefissi del testo salvato nella cronologia e campi)",
     "R29": "Ogni risposta che si può seguire ha uno scenario di seguito eseguibile",
     "R27": "Ogni nodo ha il suo passo per la chat (o none), con codice, tipo e nomi it/en; ogni H ha il suo passo di attesa",
+    "R30": "La capability dà i testi suoi delle conversazioni (esempio di richiesta, cosa non è stato fatto) e usa solo avvisi noti della piattaforma",
+    "R31": "Ogni I legge dal messaggio, dall'ultimo scambio e dalla tabella dell'analisi, e il codice verifica la provenienza di ciò che il modello dice di aver copiato",
+    "R32": "Gli scenari provano i comportamenti colloquiali: risposta non capita, testo che non conferma, risposta superata, attesa scaduta, riga di una tabella",
+    "R33": "meta.agent è il codice di un agente del portale (<Nome>_Agent)",
 }
+
+PORTAL_AGENT_CODE = re.compile(r"[A-Z][A-Za-z0-9]*_Agent")
+# Placeholder of the card template: it has the shape of a code but names no agent.
+TEMPLATE_AGENT_CODE = "Vertical_Agent"
 
 # Rules of the domain catalog (catalogo.md) and of the API cards (<id>.api.md).
 CATALOG_RULES = {
@@ -339,6 +347,11 @@ def lint(path: Path) -> tuple[Report, dict]:
     # R27 – the steps the chat shows (rule C3: the mechanism of the credit server)
     check_steps(report, doc, nodes, scenarios)
 
+    # R33 – the portal sends this code with every request: with another value the server answers agent-disabled to all of them
+    agent = str(meta.get("agent") or "")
+    if agent == TEMPLATE_AGENT_CODE or not PORTAL_AGENT_CODE.fullmatch(agent):
+        report.add("R33", "meta.agent", f"«{agent}» non è il codice di un agente del portale (<Nome>_Agent, es. NetaCredit_Agent; non il nome della capability): se non è noto, chiedilo all'analista")
+
     # R21 – descriptor: what the platform knows of the capability
     descriptor = doc.get("descriptor")
     if not isinstance(descriptor, dict):
@@ -412,6 +425,9 @@ def lint(path: Path) -> tuple[Report, dict]:
 
     # R28, R29 – the answers that can be followed (rule C4)
     check_follow_ups(report, doc, nodes, finals, details, scenarios)
+
+    # R30, R31, R32 – the conversational contract of the platform: texts of the capability, sources of the I nodes, scenarios (rules C5 and C6)
+    check_conversation(report, doc, nodes, details, scenarios)
 
     # R12 – scenarios
     needed = {f"{nid}.{o}" for nid, n in nodes.items() for o in as_list(n.get("outcomes")) if isinstance(o, str)}
@@ -788,6 +804,98 @@ def check_follow_ups(report: "Report", doc: dict, nodes: dict, finals: dict, det
 STEP_CODE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 STEP_KINDS = {"agent", "tool", "check", "workflow"}
 WAITING_STEPS = ("approval", "operator-input")
+
+# The notices and the texts of the platform a card can say in its own words (texts.<lang>.notices): the others are not known to the platform.
+NOTICE_OVERRIDES = {
+    "not_understood", "choose_an_option", "text_does_not_confirm", "corrections_exhausted", "edits_exhausted", "stale_version",
+    "stale_answer", "run_expired", "failed", "unclear",
+}
+# What a scenario can say it proves (covers.conversation): the conversational behaviours of the platform (rule C5) and the reading of the table of the analysis (rule C6).
+CONVERSATION_CODES = {
+    "not_understood", "text_does_not_confirm", "corrections_exhausted", "edits_exhausted", "stale_answer", "expired",
+    "table_pointer", "table_thousands", "provenance",
+}
+# A verifier that checks where a value the model «copied» came from: «<value>-not-in-message», «<value>-not-in-sources».
+PROVENANCE_CODE = re.compile(r"-not-in-(message|sources)$")
+
+
+def source_names(detail: dict) -> set[str]:
+    """The names of the sources an I node reads (node-details.<id>.sources): a name or { name, trust }."""
+    return {str(s.get("name") if isinstance(s, dict) else s) for s in as_list(detail.get("sources"))}
+
+
+def check_conversation(report: "Report", doc: dict, nodes: dict, details: dict, scenarios: list) -> None:
+    """R30, R31 and R32 (rules C5 and C6). The platform owns the conversational behaviour (notices, a text for an answer that arrives late or after the wait expired, an example for a request that is not clear,
+    the reading of the table of the analysis with the check of where a value came from): the card gives only what is its own and proves it with scenarios. With meta.conversation_declared the findings are errors
+    (obligatory for the new cards); without it they are warnings, so the cards born before the rule keep their level."""
+    strict = (doc.get("meta") or {}).get("conversation_declared") is True
+
+    def add(rule: str, where: str, message: str) -> None:
+        report.add(rule, where, message, warning=not strict)
+
+    has_wait = any(n.get("type") == "H" for n in nodes.values())
+    has_effect = any(n.get("type") == "E" for n in nodes.values())
+    has_approval = any(n.get("type") == "H" and n.get("kind") == "approval" for n in nodes.values())
+
+    # R30 – the texts of the capability: an example of a request (always) and what was not done when a run stops without doing its action (when it has waits or an effect)
+    texts = doc.get("texts") if isinstance(doc.get("texts"), dict) else {}
+    for lang in ("it", "en"):
+        block = texts.get(lang) if isinstance(texts.get(lang), dict) else {}
+        if not str(block.get("example_message") or "").strip():
+            add("R30", f"texts/{lang}", "manca example_message: un esempio di messaggio che la capability capisce; la piattaforma lo mostra quando la richiesta non è chiara")
+        if (has_wait or has_effect) and not str(block.get("nothing_done") or "").strip():
+            add("R30", f"texts/{lang}", "manca nothing_done: la frase che dice cosa non è stato fatto quando il run si ferma (attesa scaduta, errore): la piattaforma la compone nei suoi testi")
+        notices = block.get("notices")
+        if notices is not None and not isinstance(notices, dict):
+            add("R30", f"texts/{lang}/notices", "notices è una mappa codice → testo")
+        for code in (notices or {}) if isinstance(notices, dict) else []:
+            if code not in NOTICE_OVERRIDES:
+                add("R30", f"texts/{lang}/notices/{code}", f"avviso sconosciuto alla piattaforma: i codici sono {sorted(NOTICE_OVERRIDES)}")
+
+    # R31 – every I node reads the message, the last exchange and the table of the analysis (every vertical agent has the Analytics domain), and the code checks what the model says it copied
+    reads_table: list[str] = []
+    for nid, node in nodes.items():
+        if node.get("type") != "I":
+            continue
+        detail = details.get(nid) or {}
+        names = source_names(detail)
+        if "history_table" in names:
+            reads_table.append(nid)
+        elif not str(detail.get("history_table_not_applicable") or "").strip():
+            add("R31", f"node-details/{nid}", "l'I non dichiara la fonte history_table: la tabella dell'ultima analisi può sempre esserci; se il nodo non legge nulla da lì dichiara history_table_not_applicable con il motivo")
+        if "message" not in names:
+            add("R31", f"node-details/{nid}", "l'I non dichiara la fonte message (il messaggio dell'operatore)")
+        codes = [str(v.get("code")) for v in as_list(detail.get("verifier")) if isinstance(v, dict) and v.get("code")]
+        if not any(PROVENANCE_CODE.search(c) for c in codes) and not str(detail.get("provenance_not_applicable") or "").strip():
+            add("R31", f"node-details/{nid}", "nessun verificatore controlla la provenienza (un codice che finisce con -not-in-message o -not-in-sources): il modello non possiede un valore che dice di aver copiato; se il nodo non copia valori dichiara provenance_not_applicable con il motivo")
+
+    # R32 – what the scenarios must prove
+    proven: dict[str, list] = {}
+    for s in scenarios:
+        for code in as_list((s.get("covers") or {}).get("conversation")):
+            proven.setdefault(str(code), []).append(s)
+            if code not in CONVERSATION_CODES:
+                add("R32", f"scenarios/{s.get('id')}", f"covers.conversation: {code} non è un comportamento noto ({sorted(CONVERSATION_CODES)})")
+            if s.get("executable") is False:
+                add("R32", f"scenarios/{s.get('id')}", "uno scenario che prova un comportamento colloquiale è eseguibile")
+    required: dict[str, str] = {}
+    if has_wait:
+        required["not_understood"] = "una risposta non capita in un'attesa: la domanda torna con un avviso, mai uguale e muta"
+    if has_approval:
+        required["text_does_not_confirm"] = "un testo scritto sulla conferma: non conferma e lo dice"
+        required["stale_answer"] = "una seconda conferma della stessa richiesta: non cambia nulla e lo dice"
+    if has_wait or has_effect:
+        required["expired"] = "una risposta dopo la scadenza dell'attesa: lo dice e dice cosa fare"
+    if reads_table:
+        required["table_pointer"] = f"una riga della tabella dell'analisi indicata a parole (nodo {', '.join(reads_table)}): il codice legge la cella"
+    for code, what in required.items():
+        if code not in proven:
+            add("R32", "scenarios", f"nessuno scenario prova {code} (covers.conversation): {what}")
+    for sid in {str(s.get("id")) for ss in proven.values() for s in ss}:
+        scenario = next(s for ss in proven.values() for s in ss if str(s.get("id")) == sid)
+        if any(c in as_list((scenario.get("covers") or {}).get("conversation")) for c in ("table_pointer", "table_thousands", "provenance")):
+            if not any(isinstance(step, dict) and isinstance(step.get("setup"), dict) and "history_table" in step["setup"] for step in as_list(scenario.get("run"))):
+                add("R32", f"scenarios/{sid}", "uno scenario che prova la lettura della tabella dichiara setup: { history_table: .. }")
 
 
 def has_names(value) -> bool:

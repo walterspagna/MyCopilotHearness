@@ -53,6 +53,12 @@ class SchedaLintTests(unittest.TestCase):
         self.assertEqual(scheda_lint.reached_level(report), "L4")
         self.assertEqual([f.rule for f in report.findings if not f.warning and f.rule not in ("R23", "R24")], ["R18"])
 
+    def test_an_agent_that_is_not_a_portal_agent_code_is_found(self) -> None:
+        for agent in ("Rateizzazione", "Vertical_Agent"):
+            report = self.lint(self.replace("agent: NetaCredit_Agent", f"agent: {agent}"))
+            self.assertTrue(report.failed("R33"), agent)
+            self.assertEqual(scheda_lint.reached_level(report), "L2", agent)
+
     def test_an_outcome_without_an_edge_is_found(self) -> None:
         report = self.lint(self.replace("- { from: D2, outcome: ActivePlan, to: END, final: NotRemindable }\n", ""))
         self.assertTrue(report.failed("R2"))
@@ -592,7 +598,8 @@ class ReadByListCardTests(unittest.TestCase):
 
     def test_the_card_reaches_l4_with_no_error_below(self) -> None:
         report = self.lint()
-        self.assertEqual(scheda_lint.reached_level(report), "L4")
+        # L4 or L5: the real card may or may not be signed.
+        self.assertIn(scheda_lint.reached_level(report), ("L4", "L5"))
         self.assertEqual([f for f in report.findings if not f.warning and f.rule not in ("R13", "R18", "R23", "R24")], [])
 
     def test_the_list_of_the_answer_must_be_an_output_field(self) -> None:
@@ -755,6 +762,67 @@ class FollowUpCardTests(unittest.TestCase):
     def test_a_scenario_cannot_prove_the_follow_up_of_an_answer_that_is_not_followed(self) -> None:
         self.edit_final("PlansNoneFound", lambda line: re.sub(r", follow_up: \{.*\} \}$", ", follow_up: none }", line))
         self.assertTrue(any("PlansNoneFound non è una risposta che si può seguire" in m for m in self.findings("R29")))
+
+
+class ConversationCardTests(unittest.TestCase):
+    """R30, R31 and R32 (rules C5 and C6) on the Rateizzazione card: the texts of the capability, the sources of the I nodes and the scenarios of the conversation."""
+
+    CARD = Path(__file__).parents[1] / "Schede" / "Rateizzazione" / "Rateizzazione.scheda.md"
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.folder = self.root / "Schede" / "Rateizzazione"
+        shutil.copytree(self.CARD.parent / "instructions", self.folder / "instructions")
+        shutil.copytree(self.CARD.parent / "mock", self.folder / "mock")
+        shutil.copytree(CATALOG, self.root / "Cataloghi" / "credito")
+        self.text = self.CARD.read_text(encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def replace(self, old: str, new: str) -> None:
+        self.assertEqual(self.text.count(old), 1, f"anchor of the test: {old[:50]!r}")
+        self.text = self.text.replace(old, new, 1)
+
+    def findings(self, rule: str, warnings: bool = False) -> list[str]:
+        path = self.folder / "prova.scheda.md"
+        path.write_text(self.text, encoding="utf-8")
+        report, _ = scheda_lint.lint(path)
+        return [f"{f.where}: {f.message}" for f in report.findings if f.rule == rule and bool(f.warning) == warnings]
+
+    def test_the_card_gives_its_texts_reads_every_source_and_proves_the_conversation(self) -> None:
+        for rule in ("R30", "R31", "R32"):
+            self.assertEqual(self.findings(rule), [], rule)
+
+    def test_the_example_of_a_request_is_required(self) -> None:
+        self.replace('  example_message:   "Rateizza le fatture di Rossi Costruzioni"\n', "")
+        self.assertTrue(any("texts/it" in m and "example_message" in m for m in self.findings("R30")))
+
+    def test_a_notice_the_platform_does_not_know_is_found(self) -> None:
+        self.replace('  example_message:   "Rateizza le fatture di Rossi Costruzioni"\n', '  example_message:   "Rateizza le fatture di Rossi Costruzioni"\n  notices: { inventato: "x" }\n')
+        self.assertTrue(any("inventato" in m for m in self.findings("R30")))
+
+    def test_an_i_node_that_reads_no_table_must_say_why(self) -> None:
+        self.replace('  history_table_not_applicable: "legge una modifica', '  motivo_assente: "legge una modifica')
+        self.assertTrue(any("history_table" in m for m in self.findings("R31")))
+
+    def test_an_i_node_that_copies_values_needs_a_check_of_where_they_came_from(self) -> None:
+        self.replace('  provenance_not_applicable: "legge solo numeri', '  motivo_assente: "legge solo numeri')
+        self.assertTrue(any("provenienza" in m for m in self.findings("R31")))
+
+    def test_a_conversation_behaviour_that_no_scenario_proves_is_found(self) -> None:
+        self.replace("covers: { conversation: [expired] }", "covers: { conversation: [provenance] }")
+        self.assertTrue(any("expired" in m for m in self.findings("R32")))
+
+    def test_an_unknown_behaviour_is_found(self) -> None:
+        self.replace("covers: { conversation: [expired] }", "covers: { conversation: [inventato] }")
+        self.assertTrue(any("inventato" in m for m in self.findings("R32")))
+
+    def test_without_the_declaration_the_findings_are_warnings(self) -> None:
+        self.replace("conversation_declared: true", "conversation_declared: false")
+        self.replace('  example_message:   "Rateizza le fatture di Rossi Costruzioni"\n', "")
+        self.assertEqual(self.findings("R30"), [])
+        self.assertTrue(any("example_message" in m for m in self.findings("R30", warnings=True)))
 
 
 if __name__ == "__main__":

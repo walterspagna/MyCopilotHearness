@@ -7,6 +7,9 @@ answers:
   "Rossi Costruzioni":
     subjects:
       - { subject_code: ROSSI01, subject_name: "Rossi Costruzioni S.r.l." }
+  "ROSSI01":
+    subjects:
+      - { subject_code: ROSSI01, subject_name: "Rossi Costruzioni S.r.l." }
   "Verdi":
     subjects:
       - { subject_code: VERDI01, subject_name: "Verdi Mario" }
