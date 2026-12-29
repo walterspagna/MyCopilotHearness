@@ -39,6 +39,8 @@ requisito → Processi/Analisi/ (NAI00–NAI05: F0–F5, chiusura F4b con l'anal
           → My NAI Development → Processi/Generazioni/<data>-<Nome>/ (rapporto) + codice nel backend
 ```
 
+Per un **nuovo agente verticale** (un altro dominio con la stessa piattaforma) si parte prima dall'agente `My NAI New Vertical Agent` (`/NAI-P-NuovoAgente`): genera lo scheletro (piattaforma + passaggio ad Analytics, nessuna capability) nel backend, scrive il descrittore del portale e prepara il seeding; la prima capability segue il flusso sopra con `SERVER` = lo scheletro. Rapporto in `Processi/Generazioni/<data>-NuovoAgente-<Nome>/`.
+
 L'agente di sviluppo accetta solo schede **L5** (firmate, senza domande bloccanti): per questo l'analisi non si ferma alla bozza ma la chiude con l'analista (fase F4b, `/NAI-P-Chiusura`). Formalismo, lint e schema stanno in `Processi/` (copia unica). Guida: `Processi/Analisi/QuickGuide.md`; architettura e integrazione: `Processi/Analisi/Readme.md`. Gli script NAI si eseguono con questa cartella come directory corrente. Due cataloghi distinti: `Processi/Analisi/KnowledgeBase/NAI-OperationCatalog.md` (operazioni trovate nel codice) e `Processi/Cataloghi/` (API di prodotto per dominio): vedi `Processi/Cataloghi/README.md`. Gli artefatti dell'analisi sono in italiano.
 
 ## Convenzioni

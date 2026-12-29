@@ -6,7 +6,7 @@
 
 ```yaml scheda:meta
 capability: CapabilityName            # PascalCase, uguale al nome del file <CapabilityName>.scheda.md
-agent: Vertical_Agent                 # DA VERIFICARE con lo sviluppatore se non noto
+agent: Vertical_Agent                 # codice dell'agente del portale (<Nome>_Agent), MAI il nome della capability; se non è noto chiedilo all'analista (R33 rifiuta questo segnaposto)
 workflow_id: workflow-id              # kebab-case
 workflow_version: 1
 version: "0.1"

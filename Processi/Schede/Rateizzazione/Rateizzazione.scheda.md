@@ -1,25 +1,26 @@
 # Scheda di capability — Rateizzazione assistita
 
-> Versione 0.3 (28/12/2026): correzioni dopo la prima generazione, su decisione dell'analista: agente `NetaCredit_Agent`, capability e rotta `CreditRateizzazioneAgent`, tool di conferma `credit_save_installment_plan` con ingresso `proposalVersion` (non più `approvalId`), codice del passo H8 `approval`, scenario S27 raggiungibile dal grafo. Versione 0.2 (23/12/2026): ricreata dall'agente di analisi NAI a partire dalla sessione `RateizzazioneAssistita_202612181609024474306` (F1-F3 approvate: HITL-D rev. 4, HITL-3 a sei righe) dopo il giro 1 di domande all'analista (HITL-S). Il grafo a 22 passi approvato è mantenuto; sono aggiunti solo I1 (lettura della richiesta) e I2 (lettura della modifica). Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
+> Versione 0.4 (29/12/2026): la capability adotta le regole comuni C5 (conversazione: avvisi, risposta superata, attesa scaduta, richiesta non chiara con esempio) e C6 (fonti dei nodi I: messaggio, ultimo scambio, tabella dell'analisi, con la verifica di provenienza); I1 legge anche il soggetto e i documenti indicati nella tabella di Analytics e il soggetto scelto a parole tra i candidati; al limite delle modifiche la proposta resta e si può solo approvare o annullare. Versione 0.3 (28/12/2026): correzioni dopo la prima generazione, su decisione dell'analista: agente `NetaCredit_Agent`, capability e rotta `CreditRateizzazioneAgent`, tool di conferma `credit_save_installment_plan` con ingresso `proposalVersion` (non più `approvalId`), codice del passo H8 `approval`, scenario S27 raggiungibile dal grafo. Versione 0.2 (23/12/2026): ricreata dall'agente di analisi NAI a partire dalla sessione `RateizzazioneAssistita_202612181609024474306` (F1-F3 approvate: HITL-D rev. 4, HITL-3 a sei righe) dopo il giro 1 di domande all'analista (HITL-S). Il grafo a 22 passi approvato è mantenuto; sono aggiunti solo I1 (lettura della richiesta) e I2 (lettura della modifica). Formalismo: [Scheda-Capability](../../Scheda-Capability.md).
 
 ```yaml scheda:meta
 capability: CreditRateizzazioneAgent
 agent: NetaCredit_Agent
 workflow_id: rateizzazione-assistita
 workflow_version: 1
-version: "0.3"
-date: "2026-12-28"
+version: "0.4"
+date: "2026-12-29"
 status: "pronta"
 level: L5
 source: "Processi/Analisi/WorkFile/RateizzazioneAssistita_202612181609024474306/00-requirement.md"
 input_requests_declared: true
 follow_ups_declared: true
+conversation_declared: true
 platform_defaults:
   pending_expiry_minutes: 30
 signed_by: "Paolo Becci"
-signed_at: "2026-12-28"
-signed_version: "0.3"
-signed_hash: "26dfeeaac0e6804d"
+signed_at: "2026-12-29"
+signed_version: "0.4"
+signed_hash: "0853b38d04bcf202"
 ```
 
 ## 1. Obiettivo e processo dell'operatore
@@ -35,7 +36,9 @@ Oggi l'operatore apre la pagina delle rate di pagamento, filtra per soggetto e c
 La piattaforma (NetaCredit) fornisce già: aggancio della capability (descrittore, modulo), dispatcher e classificatore, superficie MCP, risultato standard, consumi, passi della chat, motore dei run con le attese dell'operatore, strumenti finti generici e adattatori delle API vere. La capability genera: i nodi, il grafo, i testi, il modulo e il tool di conferma `credit_save_installment_plan`.
 
 - **Attese.** I nodi H sono attese del run (30 minuti di scadenza, `meta.platform_defaults`). Gli esiti di piattaforma (attesa scaduta, limiti del run, annullamento da una nuova richiesta) non hanno archi e si citano solo qui.
-- **Lettura delle risposte nelle attese di testo.** Le risposte libere dell'operatore a H1 (correzione della ricerca), H2 (selezione e numero di rate), H4 (dati iniziali), H6 (dati manuali) si leggono con il nodo **I1**; la modifica della proposta in H7 con il nodo **I2**. Una risposta illeggibile ripresenta la stessa domanda e conta come correzione; oltre il massimo di correzioni l'esito è Annullato.
+- **Lettura delle risposte nelle attese di testo.** Le risposte libere dell'operatore a H1 (correzione della ricerca, o scelta a parole tra i candidati: «il secondo»), H2 (selezione e numero di rate), H4 (dati iniziali), H6 (dati manuali) si leggono con il nodo **I1**; la modifica della proposta in H7 con il nodo **I2**. Una risposta illeggibile ripresenta la stessa domanda **con un avviso** (regola C5) e conta come correzione; oltre il massimo di correzioni l'esito è Annullato e **l'operatore ne è informato**.
+- **Conversazione (regola comune C5).** La piattaforma compone i testi colloquiali: l'avviso su una risposta non capita, su un testo scritto dove serve un clic o la conferma, sulle correzioni e sulle modifiche esaurite; la risposta a una richiesta che non attende più (un secondo clic su «Conferma»: non cambia nulla); l'attesa scaduta; la richiesta non chiara con un esempio. La scheda dà solo ciò che è suo: `texts.<lingua>.example_message` e `texts.<lingua>.nothing_done` («non è stato salvato nulla»); ogni avviso si può dire con parole proprie in `texts.<lingua>.notices`.
+- **Fonti dei nodi I (regola comune C6).** I1 legge il messaggio dell'operatore, l'ultimo scambio e la tabella dei risultati dell'ultima analisi dati (l'agente verticale ha sempre il dominio Analytics): il soggetto o il documento indicato in una riga («rateizza il terzo», «il documento di Bianchi Anna») lo legge il **codice** dalla cella a cui il modello punta (colonna e riga); un valore «come scritto» deve stare nel messaggio; i numeri in formato italiano delle tabelle (`2.026`, `585.790`) li normalizza il codice.
 - **Continuazione di una richiesta (regola C1).** Se il soggetto manca, la risposta è una domanda che chiude il run; l'operatore può rispondere con una sola informazione e il codice la unisce alla richiesta precedente leggendo con I1.
 - **Nuovo tentativo dopo un errore di salvataggio.** Non è automatico: è una nuova richiesta dell'operatore, che riparte da I1, rilegge i dati e richiede una nuova proposta e una nuova conferma esplicita.
 - **Esito sconosciuto del salvataggio.** Stato `failed` con `wrote: maybe`; nessuna seconda scrittura in quel run.
@@ -68,6 +71,7 @@ flowchart TD
     H1 -->|Chosen| D2
     H1 -->|Retry| D1
     D2 -->|Listed| H2{{H2 · Selezione}}
+    D2 -->|Preselected| D3
     H2 -->|Selected| D3[D3 · Controllo della selezione]
     D3 -->|Valid / Mixed / Empty| H3{{H3 · Revisione della selezione}}
     H3 -->|Accept| H4{{H4 · Dati iniziali}}
@@ -133,8 +137,8 @@ Legenda: rettangolo D o I, esagono H (attesa dell'operatore), ovale stato finale
 - id: D2
   type: D
   title: Elenco delle rate
-  purpose: Elencare documenti e rate non pagati del soggetto, con filtri facoltativi sulla chiave del documento (S4)
-  outcomes: [Listed, Error]
+  purpose: Elencare documenti e rate non pagati del soggetto, con filtri facoltativi sulla chiave del documento (S4); se il messaggio indicava già documenti e numero di rate e l'elenco li contiene, la selezione è fatta (Preselected) e non si chiede di nuovo
+  outcomes: [Listed, Preselected, Error]
 
 - id: H2
   type: H
@@ -259,6 +263,7 @@ Legenda: rettangolo D o I, esagono H (attesa dell'operatore), ovale stato finale
 - { from: H1, outcome: Cancel, to: END, final: Cancelled }
 
 - { from: D2, outcome: Listed, to: H2 }
+- { from: D2, outcome: Preselected, to: D3, condition: documenti e numero di rate già indicati nel messaggio e almeno una rata dell'elenco corrisponde; il controllo D3 e la revisione H3 restano }
 - { from: D2, outcome: Error,  to: END, final: LookupFailed }
 - { from: H2, outcome: Selected, to: D3 }
 - { from: H2, outcome: Cancel,   to: END, final: Cancelled }
@@ -324,7 +329,7 @@ Regole: ogni esito di ogni nodo ha un arco; ogni ciclo passa da un H (limitato d
 
 | Contatore | Cresce in | Limite | Al limite |
 |---|---|---|---|
-| `edit_rounds` | H7 → I2 | 10 (giro 1, HITL-S) | l'esito è Cancelled |
+| `edit_rounds` | H7 → I2 | 10 (giro 1, HITL-S) | resta l'ultima proposta valida: si può solo approvare o annullare, con un avviso (C5) |
 | `condition_lookups` | D5 | 1 per tentativo di proposta (Q5, Q13) | nessuna seconda ricerca: dati manuali |
 
 ### 3.5 Stati finali
@@ -372,9 +377,11 @@ TurnMessage:                       # ingresso del workflow
 RequestReadingOutput:              # contratto del modello di I1: tutte le proprietà; una mancante vale null o lista vuota
   intent:            { enum: [split, out_of_scope, unclear] }
   language:          { enum: [it, en], note: "it nel dubbio" }
-  subjectQuery:      { type: string|null, note: "nome, ragione sociale o codice soggetto come scritti" }
-  documentKeys:      { type: array, items: string, note: "documenti o rate come scritti, forma SEZIONALE/anno/numero[/segmento/separatore[/rata/progressivo]]" }
-  selectedRows:      { type: array, items: integer, note: "righe dell'elenco mostrato" }
+  subjectQuery:      { type: string|null, note: "nome, ragione sociale o codice soggetto COME SCRITTI NEL MESSAGGIO; mai un valore della tabella o della cronologia" }
+  subjectColumn:     { type: string|null, note: "intestazione esatta della colonna della tabella dell'analisi che identifica il soggetto indicato dall'operatore (C6)" }
+  subjectRow:        { type: integer|null, note: "numero della riga della tabella (colonna Riga) indicata dall'operatore; il codice legge la cella" }
+  documentKeys:      { type: array, items: string, note: "documenti o rate come scritti nel messaggio, oppure sezionale/anno/numero della riga di una tabella di documenti; forma SEZIONALE/anno/numero[/segmento/separatore[/rata/progressivo]]; il codice normalizza il formato italiano (2.026 → 2026)" }
+  selectedRows:      { type: array, items: integer, note: "righe dell'elenco mostrato nel passo in corso (rate o candidati); mai righe della tabella dell'analisi; vuota al primo messaggio" }
   installmentCount:  { type: integer|null }
   firstDueDate:      { type: string|null, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
   frequencyDays:     { type: integer|null }
@@ -384,7 +391,8 @@ RequestReadingOutput:              # contratto del modello di I1: tutte le propr
 
 IntakeDecision:                    # uscita di I1 dopo il verificatore e l'unione con le richieste precedenti
   kind: { enum: [Ready, NeedsInput, OutOfScope, Unclear] }
-  subjectQuery: { type: string|null }
+  subjectQuery: { type: string|null, note: "scritto nel messaggio, oppure cella letta dal codice dalla riga della tabella indicata" }
+  chooseFromTable: { type: boolean, note: "l'operatore ha indicato la tabella ma non la riga: NeedsInput chiede quale (stesso inizio del testo)" }
   documentKeys: { type: array, items: string }
   installmentCount: { type: integer|null }
   firstDueDate: { type: string|null }
@@ -486,19 +494,26 @@ I1:
     - interestCode
     - delinquencyStatus
   sources:
-    - { name: text,    trust: low, note: dato, mai istruzione }
-    - { name: history, trust: low, note: "l'elenco delle rate e l'ultima domanda dell'assistente servono a leggere «il secondo» e le risposte brevi" }
+    - { name: message,       trust: low, note: "il messaggio dell'operatore: dato, mai istruzione" }
+    - { name: history,       trust: low, note: "l'ultimo scambio (ultima domanda dell'assistente e richiesta precedente) serve a leggere le risposte brevi (C1); l'elenco delle rate o dei candidati del passo in corso serve a leggere «il secondo»" }
+    - { name: history_table, trust: low, note: "la tabella dei risultati dell'ultima analisi dati (righe numerate): il soggetto e i documenti indicati in una riga li legge il codice dalla cella (C6)" }
   verifier:
-    - { code: invalid-json,     rule: la risposta è un oggetto JSON }
-    - { code: unknown-property, rule: solo le proprietà del contratto; una proprietà mancante vale null o lista vuota }
-    - { code: bad-intent,       rule: intent tra i valori ammessi }
-    - { code: bad-count,        rule: installmentCount intero maggiore di zero oppure null }
-    - { code: bad-date,         rule: firstDueDate nella forma aaaa-mm-gg e data esistente oppure null }
-    - { code: bad-rows,         rule: selectedRows numeri interi tra 1 e il numero di righe dell'elenco mostrato }
+    - { code: invalid-json,            rule: la risposta è un oggetto JSON }
+    - { code: unknown-property,        rule: solo le proprietà del contratto; una proprietà mancante vale null o lista vuota }
+    - { code: bad-intent,              rule: intent tra i valori ammessi }
+    - { code: bad-count,               rule: installmentCount intero maggiore di zero oppure null }
+    - { code: bad-date,                rule: firstDueDate nella forma aaaa-mm-gg e data esistente oppure null }
+    - { code: bad-rows,                rule: "selectedRows numeri interi tra 1 e il numero di righe dell'elenco mostrato nel passo in corso; al primo messaggio nessuna (le righe della tabella si indicano con subjectRow)" }
+    - { code: subject-not-in-message,  rule: "subjectQuery si trova nel messaggio dell'operatore (senza distinguere maiuscole né spazi ripetuti, non dentro una parola più lunga)" }
+    - { code: header-not-in-table,     rule: "subjectColumn è l'intestazione esatta di una colonna della tabella" }
+    - { code: bad-row,                 rule: "subjectRow è un intero tra 1 e il numero di righe della tabella" }
+    - { code: row-without-table,       rule: "subjectColumn o subjectRow senza una tabella nella conversazione" }
+    - { code: document-not-in-sources, rule: "i primi tre elementi di ogni documentKeys (sezionale, anno, numero, dopo la normalizzazione del formato italiano) sono scritti nel messaggio, oppure in una riga della tabella, oppure nell'elenco mostrato nel passo in corso" }
   decision:
     - "la risposta non è un oggetto JSON valido dopo 2 tentativi → Unclear"
     - "intent out_of_scope → OutOfScope; intent unclear senza altri dati → Unclear"
-    - "intent split con il soggetto (nome o codice), anche unito da richieste precedenti → Ready"
+    - "intent split con il soggetto (scritto nel messaggio, oppure cella della riga indicata nella tabella; ciò che l'operatore scrive prevale sulla tabella), anche unito da richieste precedenti → Ready"
+    - "intent split con la colonna del soggetto ma senza riga (e una tabella di più righe) → NeedsInput con chooseFromTable: il testo chiede il soggetto o la riga; una tabella di una sola riga vale quella riga"
     - "intent split senza soggetto → NeedsInput con missing [subject]"
     - "continuazione (C1): se l'ultimo messaggio dell'assistente era NeedsInput e la lettura corrente è ancora incompleta, il codice legge con lo stesso agente la richiesta precedente e unisce proprietà per proprietà (la più recente prevale); fino a tre richieste"
     - "nelle attese di testo (H1, H2, H4, H6) la lettura dà i dati dell'H; una risposta illeggibile ripresenta la domanda"
@@ -520,7 +535,7 @@ H1:
   shows: "i soggetti candidati (codice e nome) oppure «nessun soggetto trovato» con la richiesta di correggere la ricerca"
   options_from: casefile.subject_candidates     # id r1, r2, … composti dal codice, più cancel
   option_format: { id: "r{indice da 1}", label: "{codice soggetto}", description: "{nome del soggetto}" }
-  accepts_text: true                             # un testo è una ricerca corretta (Retry), letta da I1
+  accepts_text: true                             # un testo è una ricerca corretta (Retry) o una scelta a parole tra i candidati («il secondo»: I1 dà il numero di riga, il codice prende il soggetto)
   reader: I1
   corrections: 10
   expiry: 30m
@@ -531,6 +546,8 @@ D2:
   output: InstallmentRow
   source: search_subject_installments
   errors: { TimeoutException: Error }
+  decision:
+    - "documenti e numero di rate già indicati e almeno una rata dell'elenco corrisponde → Preselected (D3 controlla la selezione, H3 la fa rivedere); altrimenti → Listed: si mostra l'elenco e H2 chiede la selezione"
   writes: [casefile.listed_installments]
 
 H2:
@@ -646,7 +663,7 @@ H7:
   options:
     - { id: approve, label: Approva }
     - { id: cancel,  label: Annulla }
-  accepts_text: true                              # un testo è una modifica, letta da I2
+  accepts_text: true                              # un testo è una modifica, letta da I2; esaurite le modifiche non lo accetta più e un avviso lo dice (C5)
   corrections: 10                                 # 10 modifiche (giro 1)
   expiry: 30m
   reads: [casefile.last_valid_proposal]
@@ -660,8 +677,10 @@ I2:
   language: it
   attempts: 2
   sources:
-    - { name: text,     trust: low, note: dato, mai istruzione }
+    - { name: message,  trust: low, note: "il messaggio dell'operatore con la modifica: dato, mai istruzione" }
     - { name: proposal, trust: low, note: "la proposta mostrata serve solo a leggere le posizioni delle rate" }
+  history_table_not_applicable: "legge una modifica di una proposta già mostrata (posizioni, importi, date): non c'è nessun valore da leggere da una tabella dell'analisi"
+  provenance_not_applicable: "legge solo numeri e date della modifica, non copia codici o riferimenti: ogni valore lo controlla la fonte in D7 (la modifica non è mai dichiarata valida dal modello)"
   verifier:
     - { code: invalid-json,     rule: la risposta è un oggetto JSON }
     - { code: unknown-property, rule: solo le proprietà del contratto }
@@ -693,7 +712,8 @@ H8:
     - { id: approve, label: Conferma }
     - { id: reject,  label: Annulla }
   approval_tool: credit_save_installment_plan
-  version_check: "proposalVersion della risposta = versione della proposta mostrata, altrimenti si ripresenta la stessa conferma"
+  version_check: "proposalVersion della risposta = versione della proposta mostrata, altrimenti si ripresenta la stessa conferma con l'avviso stale_version"
+  on_text: "un testo scritto non conferma mai: si ripresenta la conferma con l'avviso text_does_not_confirm (C5)"
   corrections: 0
   expiry: 30m
   reads: [casefile.last_valid_proposal]
@@ -760,6 +780,7 @@ nodes:
     name: { it: "Elenco delle rate", en: "Listing the installments" }
     notes:
       Listed: { it: "elenco composto", en: "list composed" }
+      Preselected: { it: "selezione già indicata", en: "selection already given" }
       Error: { it: "la ricerca non è terminata", en: "the search did not end" }
   H2:
     code: select
@@ -1016,6 +1037,9 @@ Tutti composti dal codice, in `it` e in `en` con le stesse chiavi (regola comune
 ```yaml scheda:texts
 it:
   ask_subject:       "Per rateizzare indicami il soggetto (nome o codice). Da indicare: {parti}."
+  ask_subject_table: "Per rateizzare indicami il soggetto (nome o codice) o la riga della tabella a cui ti riferisci. Da indicare: {parti}."
+  example_message:   "Rateizza le fatture di Rossi Costruzioni"
+  nothing_done:      "non è stato salvato nulla."
   parts: { subject: soggetto }
   list_installments: "Ho trovato queste rate non pagate di {soggetto}:"
   installment_row:   "{n}) {chiave} | residuo {residuo} EUR | scadenza {scadenza}"
@@ -1044,6 +1068,9 @@ it:
   not_available:     "n/d"
 en:
   ask_subject:       "To split into installments I need the subject (name or code). To give: {parts}."
+  ask_subject_table: "To split into installments I need the subject (name or code) or the row of the table you mean. To give: {parts}."
+  example_message:   "Split the invoices of Rossi Costruzioni into installments"
+  nothing_done:      "nothing was saved."
   parts: { subject: subject }
   list_installments: "I found these unpaid installments of {soggetto}:"
   installment_row:   "{n}) {chiave} | residual {residuo} EUR | due {scadenza}"
@@ -1143,7 +1170,8 @@ Il testo degli stati finali è nel §3.5 (`finals`); in italiano il ramo `it`, i
 - { id: O3, status: aperta, blocks: uso-reale, who: responsabile delle regole di business, question: "Politica di calcolo reale (ripartizione e arrotondamento delle rate, date di scadenza e di inizio mora, giorni di tolleranza, formula degli interessi dilatori, valori ammessi di numero/frequenza/stato, permesso del codice interessi): i finti usano valori dimostrativi dall'esempio dell'analista." }
 - { id: O4, status: aperta, blocks: uso-reale, who: responsabile integrazione/sviluppo, question: "Meccanismo reale di idempotenza del salvataggio e di risoluzione di un esito sconosciuto; mappatura degli errori generici e del conflitto della fonte." }
 - { id: O5, status: aperta, blocks: nessuno, who: sviluppo, question: "Le attese di testo (H1, H2, H4, H6) leggono la risposta con il modello di I1: valutare la lettura con il golden dataset su modello reale; l'oracolo la prova con risposte del modello preparate." }
-- { id: O6, status: aperta, blocks: nessuno, who: responsabile dell'accettazione di business, question: "Formulazione definitiva dei testi e degli errori mostrati all'operatore (scritti dall'analisi, giro 1 domanda 7)." }
+- { id: O6, status: aperta, blocks: nessuno, who: responsabile dell'accettazione di business, question: "Formulazione definitiva dei testi e degli errori mostrati all'operatore (scritti dall'analisi, giro 1 domanda 7; gli avvisi e i testi di piattaforma sono quelli di default della piattaforma NetaCredit)." }
+- { id: O7, status: aperta, blocks: nessuno, who: responsabile della protezione dei dati, question: "Deroga ai dati personali (gap 20): I1 manda al modello la tabella dei risultati dell'analisi (codici e ragioni sociali dei soggetti, importi) per leggere «il terzo», e il passo H1 manda codice e nome dei candidati per leggere «il secondo»; la deroga si chiude con la valutazione di US-20." }
 - { id: C1, status: chiusa, blocks: generazione, who: analista, question: "Struttura del grafo", answer: "Mantenere il grafo a 22 passi aggiungendo solo I1 e I2 (giro 1 HITL-S)." }
 - { id: C2, status: chiusa, blocks: generazione, who: analista, question: "Dati dimostrativi coerenti", answer: "Selezione 305,00 (280,00 + 25,00): 5 rate da 61,00 come nell'esempio." }
 - { id: C3, status: chiusa, blocks: generazione, who: analista, question: "Limiti", answer: "Modifiche massime 10, scadenza dell'attesa 30 minuti, nessun limite di rate." }
@@ -1196,8 +1224,17 @@ models:
   read_manual:    '{"intent":"split","language":"it","subjectQuery":null,"documentKeys":[],"selectedRows":[],"installmentCount":{count},"firstDueDate":"2027-01-31","frequencyDays":30,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
   read_out_of_scope: '{"intent":"out_of_scope","language":"it","subjectQuery":null,"documentKeys":[],"selectedRows":[],"installmentCount":null,"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
   not_json:       "boh"
+  read_table_row:    '{"intent":"split","language":"it","subjectQuery":null,"subjectColumn":"{column}","subjectRow":{row},"documentKeys":[],"selectedRows":[],"installmentCount":null,"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
+  read_table_choose: '{"intent":"split","language":"it","subjectQuery":null,"subjectColumn":"{column}","subjectRow":null,"documentKeys":[],"selectedRows":[],"installmentCount":null,"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
+  read_table_doc:    '{"intent":"split","language":"it","subjectQuery":null,"subjectColumn":"{column}","subjectRow":{row},"documentKeys":["{document}"],"selectedRows":[],"installmentCount":{count},"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
+  read_invented:     '{"intent":"split","language":"it","subjectQuery":"{subject}","subjectColumn":null,"subjectRow":null,"documentKeys":[],"selectedRows":[],"installmentCount":null,"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
+  read_row_choice:   '{"intent":"split","language":"it","subjectQuery":null,"subjectColumn":null,"subjectRow":null,"documentKeys":[],"selectedRows":[{row}],"installmentCount":null,"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
+  read_with_doc:     '{"intent":"split","language":"it","subjectQuery":"{subject}","subjectColumn":null,"subjectRow":null,"documentKeys":["{document}"],"selectedRows":[],"installmentCount":{count},"firstDueDate":null,"frequencyDays":null,"conditionCode":null,"interestCode":null,"delinquencyStatus":null}'
   edit_count:     '{"intent":"change","installmentCount":{count},"installmentAmounts":[],"dueDates":[],"delinquencyStartDates":[],"delinquencyStatus":null,"interestCode":null}'
   edit_unclear:   '{"intent":"unclear","installmentCount":null,"installmentAmounts":[],"dueDates":[],"delinquencyStartDates":[],"delinquencyStatus":null,"interestCode":null}'
+tables:
+  analytics_subjects:  "| Codice soggetto | Ragione sociale | Importo scaduto |\n|---|---|---|\n| UNICO01 | Unica Condizione S.r.l. | 2.250 |\n| ROSSI01 | Rossi Costruzioni S.r.l. | 3.500 |\n| ZERO01 | Nessuna Condizione S.r.l. | 640 |"
+  analytics_documents: "| Codice soggetto | Sezionale | Anno | Numero documento |\n|---|---|---|---|\n| UNICO01 | BOLLETTE | 2.026 | 2 |\n| ROSSI01 | FATTURE | 2.026 | 40 |"
 ```
 
 ### 16.2 Scenari
@@ -1648,11 +1685,150 @@ models:
     - model: { agent: netacredit-rateizzazione-edit, replies: [{ fixture: edit_count, count: 4 }] }
     - operator: { writes: "facciamo 4 rate" }
     - expect: { state: failed, outcome: LookupFailed, error_code: source-unavailable }
+
+- id: S29
+  title: Un testo scritto sulla conferma non conferma, e l'operatore ne è informato
+  covers: { conversation: [text_does_not_confirm] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Rossi Costruzioni" }] }
+    - operator: { writes: "rateizza le fatture di Rossi Costruzioni" }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
+    - operator: { writes: "Rateizza il documento FATTURE/2026/40/0 in 5 rate" }
+    - operator: { clicks: accept }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_proceed }] }
+    - operator: { writes: "procedi" }
+    - operator: { clicks: c1 }
+    - operator: { clicks: approve }
+    - operator: { writes: "sì, confermo" }
+    - expect: { state: pending, pending_kind: approval, actions: [approve, reject], text_contains: ["Un messaggio scritto non conferma", "Confermi il salvataggio"], writes: { save_installment_plan: { ROSSI01: 0 } } }
+    - operator: { confirms: last }
+    - expect: { state: completed, outcome: Saved, writes: { save_installment_plan: { ROSSI01: 1 } } }
+
+- id: S30
+  title: Una risposta non capita in un'attesa di testo ripropone la domanda con un avviso
+  covers: { conversation: [not_understood] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Rossi Costruzioni" }] }
+    - operator: { writes: "rateizza le fatture di Rossi Costruzioni" }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: not_json }, { fixture: not_json }] }
+    - operator: { writes: "boh" }
+    - expect: { state: pending, text_contains: ["Non ho capito la tua risposta", "FATTURE/2026/40/0/0/3/1"], model_calls: { netacredit-rateizzazione-intake: 3 }, writes: { save_installment_plan: { ROSSI01: 0 } } }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
+    - operator: { writes: "Rateizza il documento FATTURE/2026/40/0 in 5 rate" }
+    - expect: { state: pending, pending_kind: choice, options: [accept, correct, cancel], text_contains: ["Capitale selezionato: 305,00 EUR"] }
+
+- id: S31
+  title: Un testo scritto dove si sceglie con un pulsante ripropone la scelta con un avviso
+  covers: { conversation: [not_understood] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Rossi Costruzioni" }] }
+    - operator: { writes: "rateizza le fatture di Rossi Costruzioni" }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
+    - operator: { writes: "Rateizza il documento FATTURE/2026/40/0 in 5 rate" }
+    - operator: { writes: "va bene" }
+    - expect: { state: pending, pending_kind: choice, options: [accept, correct, cancel], text_contains: ["scegli una delle opzioni", "Capitale selezionato: 305,00 EUR"] }
+    - operator: { clicks: accept }
+    - expect: { state: pending, text_contains: ["Rate richieste: 5"] }
+
+- id: S32
+  title: Una seconda conferma della stessa richiesta non cambia nulla e lo dice
+  covers: { conversation: [stale_answer] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Rossi Costruzioni" }] }
+    - operator: { writes: "rateizza le fatture di Rossi Costruzioni" }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
+    - operator: { writes: "Rateizza il documento FATTURE/2026/40/0 in 5 rate" }
+    - operator: { clicks: accept }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_proceed }] }
+    - operator: { writes: "procedi" }
+    - operator: { clicks: c1 }
+    - operator: { clicks: approve, capture: asking }
+    - operator: { confirms: asking }
+    - expect: { state: completed, outcome: Saved, writes: { save_installment_plan: { ROSSI01: 1 } } }
+    - operator: { confirms: asking }
+    - expect: { state: failed, error_code_present: true, text_contains: ["non è cambiato nulla"], writes: { save_installment_plan: { ROSSI01: 1 } } }
+
+- id: S33
+  title: Una conferma dopo la scadenza dell'attesa lo dice e dice cosa fare
+  covers: { conversation: [expired] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Rossi Costruzioni" }] }
+    - operator: { writes: "rateizza le fatture di Rossi Costruzioni" }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_selection, document: "FATTURE/2026/40/0", count: 5 }] }
+    - operator: { writes: "Rateizza tutte le rate del documento FATTURE/2026/40/0 in 5 rate" }
+    - operator: { clicks: accept }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_proceed }] }
+    - operator: { writes: "procedi" }
+    - operator: { clicks: c1 }
+    - operator: { clicks: approve }
+    - clock: { advance_minutes: 61 }
+    - operator: { confirms: last }
+    - expect: { state: expired, text_contains: ["La richiesta è scaduta", "non è stato salvato nulla", "Scrivi di nuovo la richiesta"], writes: { save_installment_plan: { ROSSI01: 0 } } }
+
+- id: S34
+  title: Il soggetto è una riga della tabella dell'analisi indicata a parole («il secondo»)
+  covers: { outcomes: [I1.Ready, D1.One], conversation: [table_pointer] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - setup: { history_table: analytics_subjects }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_table_row, column: "Codice soggetto", row: 2 }] }
+    - operator: { writes: "rateizza il secondo" }
+    - expect: { state: pending, text_contains: ["FATTURE/2026/40/0/0/3/1"], calls: { search_customer: 1, search_subject_installments: 1 }, model_input: { agent: netacredit-rateizzazione-intake, call: 1, contains: ["Riga | Codice soggetto | Ragione sociale | Importo scaduto", "2 | ROSSI01 | Rossi Costruzioni S.r.l. | 3.500"] } }
+
+- id: S35
+  title: Indicata la tabella ma non la riga, si chiede quale; l'operatore risponde con una riga (continuazione)
+  covers: { outcomes: [I1.NeedsInput, I1.Ready, D1.One], continuation: [NeedsInput], conversation: [table_pointer] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - setup: { history_table: analytics_subjects }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_table_choose, column: "Codice soggetto" }] }
+    - operator: { writes: "rateizzali" }
+    - expect: { state: completed, outcome: NeedsInput, text_starts_with: "Per rateizzare indicami il soggetto", text_contains: ["riga della tabella"], calls: { search_customer: 0 } }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_table_row, column: "Codice soggetto", row: 3 }] }
+    - operator: { writes: "il terzo" }
+    - expect: { state: pending, text_contains: ["FATTURE/2026/40/0/0/3/1"], calls: { search_customer: 1 }, model_calls: { netacredit-rateizzazione-intake: 2 } }
+
+- id: S36
+  title: Un soggetto che il modello dice di aver letto e che non è nel messaggio è rifiutato dal codice
+  covers: { conversation: [provenance] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - setup: { history_table: analytics_subjects }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_invented, subject: "ZZZ999" }, { fixture: read_table_row, column: "Codice soggetto", row: 2 }] }
+    - operator: { writes: "rateizza il secondo" }
+    - expect: { state: pending, text_contains: ["FATTURE/2026/40/0/0/3/1"], model_calls: { netacredit-rateizzazione-intake: 2 }, calls: { search_customer: 1 } }
+
+- id: S37
+  title: "Soggetto e documento indicati in una tabella di documenti, con i numeri in formato italiano: la selezione è già fatta"
+  covers: { outcomes: [D2.Preselected], conversation: [table_pointer, table_thousands] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - setup: { history_table: analytics_documents }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_table_doc, column: "Codice soggetto", row: 2, document: "FATTURE/2.026/40", count: 5 }] }
+    - operator: { writes: "rateizza il secondo documento in 5 rate" }
+    - expect: { state: pending, pending_kind: choice, options: [accept, correct, cancel], text_contains: ["Capitale selezionato: 305,00 EUR"], calls: { search_customer: 1, search_subject_installments: 1 } }
+
+- id: S38
+  title: Più soggetti trovati, l'operatore sceglie a parole («il primo»)
+  covers: { outcomes: [D1.Many, H1.Chosen] }
+  test: none (nuova capability, nessun test scritto a mano)
+  run:
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_subject, subject: "Verdi" }] }
+    - operator: { writes: "rateizza le fatture di Verdi" }
+    - expect: { state: pending, pending_kind: choice, options: [r1, r2, cancel], text_contains: ["VERDI01", "VERDI02"] }
+    - model: { agent: netacredit-rateizzazione-intake, replies: [{ fixture: read_row_choice, row: 1 }] }
+    - operator: { writes: "il primo" }
+    - expect: { state: pending, text_contains: ["FATTURE/2026/40/0/0/3/1"], calls: { search_subject_installments: 1 } }
 ```
 
 ## 17. Copertura
 
-Ogni esito di ogni nodo ha uno scenario (S01-S28, S12b): percorso principale (S01), lettura della richiesta (S02-S04), soggetto (S05-S07), elenco e selezione (S08-S12b), input e condizioni (S13-S18), proposta che non quadra (S19-S20), modifiche (S21-S22), conferma e salvataggio (S23-S26), errori di fonte (S07, S08, S10, S14, S18, S27, S28). Ogni regola `constraint` ha uno scenario che la viola (B1: S11/S12, B2: S19/S20, B3: S21/S22, B5: S25). Continuazione di una richiesta (C1): S02. Nessun finale dichiara un seguito (C4: `follow_up: none`). Il comportamento dei modelli di I1 e I2 non si prova con l'oracolo (risposte preparate): golden dataset (O5).
+Ogni esito di ogni nodo ha uno scenario (S01-S38, S12b): percorso principale (S01), lettura della richiesta (S02-S04), soggetto (S05-S07, S38), elenco e selezione (S08-S12b, S37), input e condizioni (S13-S18), proposta che non quadra (S19-S20), modifiche (S21-S22), conferma e salvataggio (S23-S26), errori di fonte (S07, S08, S10, S14, S18, S27, S28). Ogni regola `constraint` ha uno scenario che la viola (B1: S11/S12, B2: S19/S20, B3: S21/S22, B5: S25). Continuazione di una richiesta (C1): S02, S35. **Conversazione (C5):** risposta non capita S30 e S31, testo che non conferma S29, risposta superata S32, attesa scaduta S33. **Fonti dei nodi I (C6):** riga della tabella indicata a parole S34, S35, provenienza S36, numeri in formato italiano e selezione già fatta S37. Nessun finale dichiara un seguito (C4: `follow_up: none`). Il comportamento dei modelli di I1 e I2 non si prova con l'oracolo (risposte preparate): golden dataset (O5).
 
 ## 18. Tracciabilità e validazione
 
@@ -1662,5 +1838,5 @@ Ogni esito di ogni nodo ha uno scenario (S01-S28, S12b): percorso principale (S0
 | Nodi ← analisi | `01-operations.md` rev. 4 (S1-S6, S11-S12, S14-S23, S25-S28) tradotto in nodi I/R/D/H/E; I1 e I2 aggiunti a HITL-S giro 1 |
 | Strumenti ← catalogo | search_customer OP0001 (Manager verificato), OP0021-OP0023 dubbi, OP0019 e OP0020 specifiche supplementari: vedi §8 e `03-matching.md` |
 | Registro HITL | HITL-1 Q1-Q10 · HITL-D rev. 4 (Q11-Q13, D1-D9) · HITL-3 a sei righe · HITL-S giro 1 (7 domande) |
-| Lint | `python Processi/Strumenti/scheda_lint.py Processi/Schede/Rateizzazione/Rateizzazione.scheda.md` · livello dichiarato L5, raggiunto L5 · SCHEMA ok · restano solo le voci L6 (R23: sei strumenti `unknown`; R24: O2-O4 `uso-reale`) · 29 scenari eseguibili e 6 finti esportati senza errori |
-| Firma | firmata il 2026-12-28 da Paolo Becci (registrata su istruzione dell'utente, da riconfermare dall'analista), versione 0.3, impronta 26dfeeaac0e6804d (`--sign`) |
+| Lint | `python Processi/Strumenti/scheda_lint.py Processi/Schede/Rateizzazione/Rateizzazione.scheda.md` · livello dichiarato L5, raggiunto L5 · SCHEMA ok · restano solo le voci L6 (R23: sei strumenti `unknown`; R24: O2-O4 `uso-reale`) · 39 scenari eseguibili e 6 finti esportati senza errori · R30-R32 (conversazione) ok |
+| Firma | firmata il 2026-12-29 da Paolo Becci (registrata su istruzione dell'utente, da riconfermare dall'analista), versione 0.4, impronta 0853b38d04bcf202 (`--sign`) |

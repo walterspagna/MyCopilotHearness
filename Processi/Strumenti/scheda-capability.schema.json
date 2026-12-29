@@ -26,6 +26,7 @@
         "signed_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{16}$" },
         "follow_ups_declared": { "type": "boolean", "description": "Se vero, ogni stato finale concluso senza errore e che non chiede dati dichiara follow_up (un oggetto, oppure none): R28 diventa un errore. Obbligatorio per le schede nuove" },
         "input_requests_declared": { "type": "boolean", "description": "Se vero, ogni stato finale dichiara asks_input (un oggetto, oppure none): R25 diventa un errore e non un avviso. Obbligatorio per le schede nuove" },
+        "conversation_declared": { "type": "boolean", "description": "Se vero, la scheda dà i testi suoi delle conversazioni (example_message, nothing_done), i suoi nodi I dichiarano le fonti (message, history_table) e la verifica di provenienza, e gli scenari provano i comportamenti colloquiali (covers.conversation): R30, R31 e R32 diventano errori e non avvisi. Obbligatorio per le schede nuove" },
         "platform_defaults": {
           "type": "object",
           "properties": {
@@ -244,7 +245,8 @@
               "edges": { "type": "array" },
               "platform": { "type": "array" },
               "continuation": { "type": "array", "items": { "type": "string" } },
-              "follow_up": { "type": "array", "items": { "type": "string" } }
+              "follow_up": { "type": "array", "items": { "type": "string" } },
+              "conversation": { "type": "array", "items": { "type": "string" } }
             }
           },
           "test": { "type": "string" },

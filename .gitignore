@@ -17,6 +17,11 @@ Processi/Analisi/WorkFile/*
 # Lock files prodotti dagli script dell'harness NAI
 *.lock
 
+# File generati da build ed esecuzioni (.NET, Python)
+bin/
+obj/
+__pycache__/
+
 # Rumore OS / editor
 .DS_Store
 Thumbs.db
