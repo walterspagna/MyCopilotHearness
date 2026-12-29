@@ -26,8 +26,9 @@ Questa cartella è un harness Copilot personale, non un'applicazione.
 | NAI04 | SpecWriter | scheda, istruzioni e finti (F4); **chiusura della scheda con l'analista (F4b, HITL-S)**; specifica supplementare per ogni strumento nuovo o da modificare; esegue il lint |
 | NAI05 | WorkflowReporter | bozza del rapporto a fine F2 (HITL-D), poi tabella del workflow, diagramma Mermaid, rapporto finale |
 | — | `my-nai-development` | sviluppo del codice di una capability dalla sua scheda firmata (fase successiva all'analisi) |
+| — | `my-nai-new-vertical-agent` | creazione di un **nuovo agente verticale** (piattaforma + passaggio ad Analytics, nessuna capability) dallo scheletro del backend: chiede nomi e scelte, genera server, test e oracolo, scrive il descrittore del portale, prepara il seeding in modo propositivo (skill `my-nai-nuovo-agente`, prompt `/NAI-P-NuovoAgente`); precede lo sviluppo della prima capability |
 
-Prompt: `/NAI-P-Analyze` (analisi completa), `/NAI-P-Resume`, `/NAI-P-Status`, `/NAI-P-ScanCodeBase`, `/NAI-P-CatalogReview`, `/NAI-P-Chiusura` (chiude una scheda già bozzata), `/NAI-P-Firma` (firma dell'analista), `/NAI-P-Handoff` (verifica del passaggio allo sviluppo).
+Prompt: `/NAI-P-Analyze` (analisi completa), `/NAI-P-Resume`, `/NAI-P-Status`, `/NAI-P-ScanCodeBase`, `/NAI-P-CatalogReview`, `/NAI-P-Chiusura` (chiude una scheda già bozzata), `/NAI-P-Firma` (firma dell'analista), `/NAI-P-Handoff` (verifica del passaggio allo sviluppo), `/NAI-P-NuovoAgente` (nuovo agente verticale).
 
 ## Regole ferree (NAI)
 1. `CodeBase/` e `Processi/Analisi/Input/` sono in sola lettura.

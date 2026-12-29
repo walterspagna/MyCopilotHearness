@@ -85,7 +85,7 @@ Il confronto più utile è il **giro di prova**: far generare a partire dalla sc
 - un `INetaCreditCapability`, che avvia il run e risponde al run in attesa;
 - le interfacce dei punti di controllo dichiarati in `test-hooks`, se la capability porta una fonte dimostrativa.
 
-La fonte dei dati (oggi dimostrativa, domani le API del prodotto) c'è già e non si genera. Il banco di prova è `Agents/NetaCreditAgent.Gen`: la piattaforma senza capability, su cui l'oracolo con `-p:OracleTarget=Gen` oggi fallisce tutti gli scenari. Il passo S2 si riduce quindi a usare le fonti esistenti, e S6 (portale) non serve finché la capability è dello stesso agente.
+La fonte dei dati (oggi dimostrativa, domani le API del prodotto) c'è già e non si genera. Il banco di prova è lo **scheletro** di un agente verticale: la piattaforma senza capability, che si genera con la skill `nuovo-agente-verticale` del backend (script `New-VerticalAgent.ps1`, sempre dalla piattaforma attuale di `Agents/NetaCreditAgent`: non invecchia come la vecchia copia `Agents/NetaCreditAgent.Gen`, eliminata il 29/12/2026) e il cui oracolo (`API.TEST/Neta<Nome>Agent.ACCEPTANCE`) non ha ancora scenari. Il passo S2 si riduce quindi a usare le fonti esistenti, e S6 (portale) non serve finché la capability è dello stesso agente.
 
 ## 4. Cosa serve prima (prerequisiti)
 
